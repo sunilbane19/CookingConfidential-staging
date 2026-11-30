@@ -434,19 +434,19 @@ function cookingMethodSteps(r){
   const root=doc.body.firstElementChild;
   const lists=[...root.querySelectorAll('ol,ul')].filter(list=>list.querySelector('li'));
   if(lists.length){
-    const steps=lists.flatMap(list=>[...list.children].filter(el=>el.tagName==='LI').map(li=>li.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean));
+    const steps=lists.flatMap(list=>[...list.children].filter(el=>el.tagName==='LI').map(li=>li.textContent.replace(/\s+/g,' ').trim()).filter(Boolean));
     if(steps.length)return steps;
   }
-  const paragraphs=[...root.querySelectorAll('p')].map(p=>p.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean);
-  const source=paragraphs.length?paragraphs:root.textContent.split(/\\n+/).map(s=>s.trim()).filter(Boolean);
-  const steps=source.flatMap(line=>line.split(/(?:(?<=\\. )|(?<=; )|(?<=\\n))(?=(?:Step\\s*)?\\d+[.)]\\s+)/i).map(s=>s.trim()).filter(Boolean));
+  const paragraphs=[...root.querySelectorAll('p')].map(p=>p.textContent.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const source=paragraphs.length?paragraphs:root.textContent.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  const steps=source.flatMap(line=>line.split(/(?:(?<=\. )|(?<=; )|(?<=\n))(?=(?:Step\s*)?\d+[.)]\s+)/i).map(s=>s.trim()).filter(Boolean));
   return steps.length?steps:source;
 }
 function cookingIngredientItems(r){
   const html=ingredientsHtml(r)||'',doc=new DOMParser().parseFromString('<div>'+html+'</div>','text/html'),root=doc.body.firstElementChild;
-  const items=[...root.querySelectorAll('li')].map(li=>li.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean);
+  const items=[...root.querySelectorAll('li')].map(li=>li.textContent.replace(/\s+/g,' ').trim()).filter(Boolean);
   if(items.length)return items;
-  return root.innerHTML.split(/<br\\s*\\/?\\s*>/i).map(line=>line.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim()).filter(Boolean);
+  return root.innerHTML.split(/<br\s*\/?\s*>/i).map(line=>line.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
 }
 function startCookingMode(r){
   const steps=cookingMethodSteps(r),ingredients=cookingIngredientItems(r);
