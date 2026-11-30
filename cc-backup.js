@@ -1,5 +1,6 @@
 import { supabase } from './supabase-client.js?v=1.0.1';
 import JSZip from 'https://esm.sh/jszip@3.10.1';
+import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'https://esm.sh/docx@9.5.1';
 
 const card=document.querySelector('#ccBackupRestoreCard');
 if(!card)return;
@@ -9,6 +10,9 @@ const fileInput=document.querySelector('#ccBackupFile');
 const fileInfo=document.querySelector('#ccBackupFileInfo');
 const ack=document.querySelector('#ccRestoreAck');
 const restoreButton=document.querySelector('#ccRestoreBackup');
+const singleFileInput=document.querySelector('#ccSingleRecipeFile');
+const singleImportButton=document.querySelector('#ccImportSingleRecipe');
+const singleRecipeInfo=document.querySelector('#ccSingleRecipeInfo');
 const baseUrl=location.href.replace(/admin\.html(?:\?.*)?$/,'');
 const bucket='cooking-confidential';
 const format='cooking-confidential-backup';
@@ -37,6 +41,50 @@ const timestamp=()=>{
   const d=new Date();
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')+'_'+
     [String(d.getHours()).padStart(2,'0'),String(d.getMinutes()).padStart(2,'0'),String(d.getSeconds()).padStart(2,'0')].join('-');
+};
+const htmlToPlain=value=>{
+  if(value==null)return '';
+  if(typeof value!=='string')return String(value);
+  const doc=new DOMParser().parseFromString(value.replace(/<br\\s*\\/?\s*>/gi,'\\n').replace(/<\\/(p|div|li|h[1-6])>/gi,'\\n'),'text/html');
+  return (doc.body.textContent||'').replace(/\\u00a0/g,' ').replace(/[ \\t]+\\n/g,'\\n').replace(/\\n{3,}/g,'\\n\\n').trim();
+};
+const recipeSlug=(name,id)=>String(name||'Recipe').normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||('recipe-'+id);
+const recipeJson=(recipe)=>({format:'cooking-confidential-recipe',schema_version:1,recipe});
+const recipeText=value=>{
+  if(value==null)return '';
+  if(typeof value==='string')return htmlToPlain(value);
+  if(typeof value==='object'){
+    if(typeof value.html==='string')return htmlToPlain(value.html);
+    return Object.entries(value).map(([k,v])=>k+': '+(typeof v==='string'?htmlToPlain(v):JSON.stringify(v))).join('\\n');
+  }
+  return String(value);
+};
+const makeRecipeDocx=async recipes=>{
+  const children=[
+    new Paragraph({text:'Cooking Confidential',heading:HeadingLevel.TITLE}),
+    new Paragraph({text:'Recipe Collection',heading:HeadingLevel.HEADING_1}),
+    new Paragraph({text:'Exported '+new Date().toLocaleString()})
+  ];
+  recipes.forEach((recipe,index)=>{
+    if(index)children.push(new Paragraph({text:'',pageBreakBefore:true}));
+    children.push(new Paragraph({text:recipe.name||('Recipe '+recipe.id),heading:HeadingLevel.HEADING_1}));
+    const description=htmlToPlain(recipe.description);
+    if(description)children.push(new Paragraph({children:[new TextRun({text:description})]}));
+    children.push(new Paragraph({text:'Ingredients',heading:HeadingLevel.HEADING_2}));
+    const ingredients=recipeText(recipe.ingredients);
+    (ingredients?ingredients.split(/\\r?\\n/):['']).forEach(line=>children.push(new Paragraph({text:line.trim()})));
+    children.push(new Paragraph({text:'Method',heading:HeadingLevel.HEADING_2}));
+    const method=htmlToPlain(recipe.method);
+    (method?method.split(/\\r?\\n/):['']).forEach(line=>children.push(new Paragraph({text:line.trim()})));
+    if(recipe.personal_notes){
+      children.push(new Paragraph({text:'Notes',heading:HeadingLevel.HEADING_2}));
+      htmlToPlain(recipe.personal_notes).split(/\\r?\\n/).forEach(line=>children.push(new Paragraph({text:line.trim()})));
+    }
+    const meta=[recipe.cuisine,recipe.course,recipe.servings].filter(Boolean).join(' · ');
+    if(meta)children.push(new Paragraph({text:meta,style:'Caption'}));
+  });
+  const doc=new Document({sections:[{properties:{},children}]});
+  return Packer.toBlob(doc);
 };
 const downloadBlob=(blob,name)=>{
   const url=URL.createObjectURL(blob);
@@ -88,12 +136,20 @@ const createBackup=async()=>{
     const manifest={
       format,schema_version:schemaVersion,app:'Cooking Confidential',
       created_at:new Date().toISOString(),storage_bucket:bucket,
-      includes:['recipes','recipe_sources','menus','menu_items','imports','import_items','private storage objects'],
+      includes:['recipes (individual JSON files)','complete recipe collection (Word DOCX)','database restore file','recipe_sources','menus','menu_items','imports','import_items','private storage objects'],
       counts:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,v.length])),
       assets
     };
     zip.file('manifest.json',JSON.stringify(manifest,null,2));
     zip.file('database.json',JSON.stringify({format,schema_version:schemaVersion,data},null,2));
+    const recipeFolder=zip.folder('recipes');
+    data.recipes.forEach(recipe=>{
+      const fileName=String(recipe.id).padStart(5,'0')+'-'+recipeSlug(recipe.name,recipe.id)+'.json';
+      recipeFolder.file(fileName,JSON.stringify(recipeJson(recipe),null,2));
+    });
+    const collectionDocx=await makeRecipeDocx(data.recipes);
+    zip.file('Cooking_Confidential_Recipe_Collection.docx',collectionDocx);
+    setStatus('Added '+data.recipes.length+' individual recipe files and the Word collection.');
     let completed=0;
     for(let i=0;i<assets.length;i+=4){
       const batch=assets.slice(i,i+4);
@@ -157,6 +213,41 @@ fileInput.addEventListener('change',async()=>{
   }catch(error){fileInfo.textContent='Could not use this backup: '+error.message;setStatus(error.message,'error')}
 });
 ack.addEventListener('change',refreshRestoreButton);
+let selectedSingleRecipe=null;
+singleFileInput?.addEventListener('change',async()=>{
+  selectedSingleRecipe=null;singleImportButton.disabled=true;
+  const file=singleFileInput.files?.[0];if(!file){singleRecipeInfo.textContent='Choose an individual recipe JSON file from a Cooking Confidential backup.';return}
+  try{
+    const parsed=JSON.parse(await file.text());
+    if(parsed?.format!=='cooking-confidential-recipe'||parsed?.schema_version!==1||!parsed.recipe||typeof parsed.recipe.name!=='string'||!parsed.recipe.name.trim())throw new Error('This is not a supported individual Cooking Confidential recipe file.');
+    selectedSingleRecipe=parsed.recipe;
+    singleRecipeInfo.textContent='Ready to import: '+parsed.recipe.name;
+    singleImportButton.disabled=false;
+  }catch(error){singleRecipeInfo.textContent='Could not read recipe: '+error.message}
+});
+singleImportButton?.addEventListener('click',async()=>{
+  if(!selectedSingleRecipe)return;
+  singleImportButton.disabled=true;
+  try{
+    const{data:{session},error:sessionError}=await supabase.auth.getSession();
+    if(sessionError||!session)throw new Error('Please sign in again before importing.');
+    const recipe=selectedSingleRecipe;
+    const{data:duplicate,error:lookupError}=await supabase.from('cc_recipes').select('id').ilike('name',recipe.name).limit(1);
+    if(lookupError)throw lookupError;
+    if(duplicate?.length&&!confirm('A recipe named "'+recipe.name+'" already exists. Import another copy anyway?')){singleImportButton.disabled=false;return}
+    const allowed=['name','description','cuisine','country','region','course','ingredients','method','preparation_time_minutes','cooking_time_minutes','servings','difficulty','occasion','dietary_tags','rating','personal_notes','source_type','source_url','source_title','is_favourite','recipe_type','image_url','diet','free_from','lifestyle'];
+    const row={};
+    allowed.forEach(key=>{if(Object.prototype.hasOwnProperty.call(recipe,key))row[key]=recipe[key]});
+    row.created_by=session.user.id;
+    row.visibility='private';
+    row.original_file_path=null;row.original_file_name=null;row.original_mime_type=null;
+    const{data:inserted,error}=await supabase.from('cc_recipes').insert(row).select('id,name').single();
+    if(error)throw error;
+    singleRecipeInfo.textContent='Imported "'+inserted.name+'" as a new private recipe (ID '+inserted.id+').';
+    setStatus('Individual recipe imported successfully.','success');
+    selectedSingleRecipe=null;singleFileInput.value='';
+  }catch(error){singleRecipeInfo.textContent='Import failed: '+error.message;singleImportButton.disabled=false}
+});
 downloadButton.addEventListener('click',async()=>{
   try{await createBackup()}catch(error){setStatus(error.message,'error')}
 });
