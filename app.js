@@ -409,9 +409,10 @@ async function showRecipe(id){
   window.ccCurrentRecipe=r;
   const dietaryTags=classificationTags(r).map(tag=>typeof tag==='string'?tag:String(tag?.label||tag?.name||'')).map(tag=>tag.trim()).filter(Boolean);
   const dietarySection=dietaryTags.length?'<div class="detail-section"><h4>Dietary / suitability</h4>'+renderDietaryBadges(dietaryTags)+'</div>':'';
-  detailDialog.querySelector('#detailContent').innerHTML=`<button class="close" onclick="detailDialog.close()">×</button><span class="tag">${esc(r.cuisine||'')} · ${esc(r.course||'Recipe')}</span><h2 class="detail-title">${esc(r.name)}</h2><div class="meta">${stars(r.rating)}</div><div class="meta created-by">Added by: <strong>${esc(r.creator_name||'')}</strong></div>${dietarySection}${r.description?'<div class="detail-section"><h4>Description</h4><div class="rich-display">'+safeRichHtml(r.description)+'</div></div>':''}<div class="detail-section"><h4>Ingredients</h4><div class="rich-display">${ingredientsHtml(r)||'—'}</div></div><div class="detail-section"><h4>Method</h4><div class="rich-display">${safeRichHtml(r.method||'')||'—'}</div></div>${r.personal_notes?'<div class="detail-section"><h4>My notes</h4><div class="rich-display">'+safeRichHtml(r.personal_notes)+'</div></div>':''}${r.source_url?'<div class="detail-section"><h4>Source</h4><p><a href="'+esc(r.source_url)+'" target="_blank" rel="noopener">'+esc(r.source_title||r.source_url)+'</a></p></div>':''}<div class="detail-actions"><button class="secondary" id="favBtn">${r.is_favourite?'★ Remove favourite':'☆ Add to favourites'}</button></div>`;
+  detailDialog.querySelector('#detailContent').innerHTML=`<button class="close" onclick="detailDialog.close()">×</button><span class="tag">${esc(r.cuisine||'')} · ${esc(r.course||'Recipe')}</span><h2 class="detail-title">${esc(r.name)}</h2><div class="meta">${stars(r.rating)}</div><div class="meta created-by">Added by: <strong>${esc(r.creator_name||'')}</strong></div>${dietarySection}${r.description?'<div class="detail-section"><h4>Description</h4><div class="rich-display">'+safeRichHtml(r.description)+'</div></div>':''}<div class="detail-section"><h4>Ingredients</h4><div class="rich-display">${ingredientsHtml(r)||'—'}</div></div><div class="detail-section"><h4>Method</h4><div class="rich-display">${safeRichHtml(r.method||'')||'—'}</div></div>${r.personal_notes?'<div class="detail-section"><h4>My notes</h4><div class="rich-display">'+safeRichHtml(r.personal_notes)+'</div></div>':''}${r.source_url?'<div class="detail-section"><h4>Source</h4><p><a href="'+esc(r.source_url)+'" target="_blank" rel="noopener">'+esc(r.source_title||r.source_url)+'</a></p></div>':''}<div class="detail-actions"><button class="primary" id="cookBtn" type="button">Cook</button><button class="secondary" id="favBtn">${r.is_favourite?'★ Remove favourite':'☆ Add to favourites'}</button></div>`;
   detailDialog.querySelector('#detailContent').querySelectorAll('a[data-recipe-id]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();showRecipe(Number(link.dataset.recipeId))}));
   window.ccOpenRecipe=showRecipe;
+  detailDialog.querySelector('#cookBtn').onclick=()=>startCookingMode(r);
   document.querySelector('#favBtn').onclick=async()=>{
     const next=!r.is_favourite;
     const{error}=await supabase.from('cc_recipes').update({is_favourite:next}).eq('id',r.id);
@@ -425,6 +426,54 @@ async function showRecipe(id){
     window.ccRecipes=recipes;
     render();
   };
+}
+function cookingMethodSteps(r){
+  const raw=String(r?.method||'').trim();
+  if(!raw)return [];
+  const doc=new DOMParser().parseFromString('<div>'+safeRichHtml(raw)+'</div>','text/html');
+  const root=doc.body.firstElementChild;
+  const lists=[...root.querySelectorAll('ol,ul')].filter(list=>list.querySelector('li'));
+  if(lists.length){
+    const steps=lists.flatMap(list=>[...list.children].filter(el=>el.tagName==='LI').map(li=>li.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean));
+    if(steps.length)return steps;
+  }
+  const paragraphs=[...root.querySelectorAll('p')].map(p=>p.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean);
+  const source=paragraphs.length?paragraphs:root.textContent.split(/\\n+/).map(s=>s.trim()).filter(Boolean);
+  const steps=source.flatMap(line=>line.split(/(?:(?<=\\. )|(?<=; )|(?<=\\n))(?=(?:Step\\s*)?\\d+[.)]\\s+)/i).map(s=>s.trim()).filter(Boolean));
+  return steps.length?steps:source;
+}
+function cookingIngredientItems(r){
+  const html=ingredientsHtml(r)||'',doc=new DOMParser().parseFromString('<div>'+html+'</div>','text/html'),root=doc.body.firstElementChild;
+  const items=[...root.querySelectorAll('li')].map(li=>li.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean);
+  if(items.length)return items;
+  return root.innerHTML.split(/<br\\s*\\/?\\s*>/i).map(line=>line.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim()).filter(Boolean);
+}
+function startCookingMode(r){
+  const steps=cookingMethodSteps(r),ingredients=cookingIngredientItems(r);
+  let stepIndex=0;
+  const checked=new Set();
+  const content=detailDialog.querySelector('#detailContent');
+  detailDialog.classList.add('cc-cooking-mode');
+  const renderCooking=()=>{
+    const current=steps[stepIndex]||'No method steps were found for this recipe.';
+    const progress=steps.length?Math.round(((stepIndex+1)/steps.length)*100):0;
+    content.innerHTML='<button class="close" id="ccExitCook" type="button" aria-label="Back to recipe">×</button>'+
+      '<p class="eyebrow">COOKING MODE</p><h2 class="detail-title">'+esc(r.name)+'</h2>'+
+      '<div class="cc-cook-progress"><div class="cc-cook-progress-fill" style="width:'+progress+'%"></div></div>'+
+      '<div class="cc-cook-step-meta">'+(steps.length?'Step '+(stepIndex+1)+' of '+steps.length:'Method')+'</div>'+
+      '<div class="cc-cook-step">'+esc(current)+'</div>'+
+      '<div class="cc-cook-nav"><button class="secondary" id="ccCookPrev" type="button" '+(stepIndex===0?'disabled':'')+'>Previous</button><button class="primary" id="ccCookNext" type="button" '+(!steps.length||stepIndex>=steps.length-1?'disabled':'')+'>'+(stepIndex>=steps.length-1?'Finished':'Next step')+'</button></div>'+
+      '<details class="cc-cook-ingredients" '+(checked.size===ingredients.length?'':'')+'><summary>Ingredients checklist ('+checked.size+'/'+ingredients.length+')</summary>'+
+      (ingredients.length?'<div class="cc-cook-ingredient-list">'+ingredients.map((item,i)=>'<label><input type="checkbox" data-cook-ingredient="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+esc(item)+'</span></label>').join('')+'</div>':'<p class="small-note">No ingredient list available.</p>')+
+      '</details><button class="secondary cc-cook-back" id="ccCookBack" type="button">Back to recipe</button>';
+    content.querySelector('#ccExitCook').onclick=exitCookingMode;
+    content.querySelector('#ccCookBack').onclick=exitCookingMode;
+    content.querySelector('#ccCookPrev').onclick=()=>{if(stepIndex>0){stepIndex--;renderCooking()}};
+    content.querySelector('#ccCookNext').onclick=()=>{if(stepIndex<steps.length-1){stepIndex++;renderCooking()}};
+    content.querySelectorAll('[data-cook-ingredient]').forEach(input=>input.addEventListener('change',()=>{const n=Number(input.dataset.cookIngredient);if(input.checked)checked.add(n);else checked.delete(n);const summary=content.querySelector('.cc-cook-ingredients summary');if(summary)summary.textContent='Ingredients checklist ('+checked.size+'/'+ingredients.length+')'}));
+  };
+  function exitCookingMode(){detailDialog.classList.remove('cc-cooking-mode');showRecipe(Number(r.id))}
+  renderCooking();
 }
 async function openRecipePrintWindow(id,recipeWindow){
   const win=recipeWindow||window.open('about:blank','_blank');
