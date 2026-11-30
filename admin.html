@@ -28,7 +28,20 @@ body{min-height:100vh}
 @media(max-width:720px){.admin-main{padding:18px 12px 50px}.admin-head{flex-direction:column;gap:10px;margin-bottom:12px}.admin-card{padding:14px;margin-bottom:10px}.admin-card h2{margin-bottom:8px}.admin-form{grid-template-columns:1fr;gap:8px}.admin-form label{gap:4px;margin:8px 0}.admin-form input{padding:9px 10px}.admin-table{font-size:12px}.admin-table th,.admin-table td{padding:7px 6px}.admin-table th:nth-child(2),.admin-table td:nth-child(2){display:none}.admin-note{margin-top:6px;font-size:12px}.member-actions{gap:5px}.member-actions button{padding:8px 10px}}
 
 .cc-backup-progress{margin-top:12px;font-size:13px;line-height:1.5;white-space:pre-wrap;color:#62594e}.cc-restore-ack{display:flex;align-items:flex-start;gap:9px;margin:14px 0;font-size:13px;line-height:1.45;font-weight:500}.cc-restore-ack input{margin-top:3px;flex:0 0 auto}.cc-backup-progress.error{color:#a22}.cc-backup-progress.success{color:#286c37}
-\n#ccBackupRestoreCard{font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:var(--ink)}#ccBackupRestoreCard p,#ccBackupRestoreCard .admin-note{font-family:Arial,sans-serif;font-size:13px;line-height:1.5}#ccBackupRestoreCard h2,#ccBackupRestoreCard h3{font-family:Georgia,"Times New Roman",serif}#ccBackupRestoreCard label{font:600 13px Arial,sans-serif;color:var(--ink);display:block;margin:12px 0}#ccBackupRestoreCard #ccBackupFile{display:block;width:100%;max-width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;font:13px Arial,sans-serif}#ccBackupRestoreCard .cc-restore-ack{display:flex;align-items:flex-start;gap:10px;margin:14px 0;font:13px/1.45 Arial,sans-serif;color:var(--ink)}#ccBackupRestoreCard .cc-restore-ack input{display:inline-block;flex:0 0 16px;width:16px;height:16px;margin:2px 0 0;padding:0;border:0;box-shadow:none}#ccBackupRestoreCard .admin-actions{margin-top:14px}#ccBackupRestoreCard button{font-family:Arial,sans-serif}\n</style>
+
+
+
+#ccBackupRestoreCard{font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:var(--ink)}
+#ccBackupRestoreCard p,#ccBackupRestoreCard .admin-note{font-family:Arial,sans-serif;font-size:13px;line-height:1.5}
+#ccBackupRestoreCard h2,#ccBackupRestoreCard h3{font-family:Georgia,"Times New Roman",serif}
+#ccBackupRestoreCard label{font:600 13px Arial,sans-serif;color:var(--ink);display:block;margin:12px 0}
+#ccBackupRestoreCard input[type=file]{display:block;width:100%;max-width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;font:13px Arial,sans-serif;box-sizing:border-box}
+#ccBackupRestoreCard .cc-restore-ack{display:flex;align-items:flex-start;gap:10px;margin:14px 0;font:13px/1.45 Arial,sans-serif;color:var(--ink)}
+#ccBackupRestoreCard .cc-restore-ack input{display:inline-block;flex:0 0 16px;width:16px;height:16px;margin:2px 0 0;padding:0;border:0;box-shadow:none}
+#ccBackupRestoreCard .admin-actions{margin-top:14px}
+#ccBackupRestoreCard button{font-family:Arial,sans-serif}
+#ccBackupRestoreCard .cc-backup-feature{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -62,7 +75,16 @@ body{min-height:100vh}
 <h3 style="margin:0 0 8px">Restore a backup</h3>
 <label style="display:grid;gap:6px;font-weight:600">Backup ZIP file<input id="ccBackupFile" type="file" accept=".zip,application/zip"></label>
 <div class="admin-note" id="ccBackupFileInfo">Choose a Cooking Confidential backup ZIP to inspect it.</div>
-<label class="cc-restore-ack"><input type="checkbox" id="ccRestoreAck"> I understand that full restore replaces the current recipe, menu and import data with the backup contents.</label>
+<label class="cc-restore-ack"><input type="checkbox" id="ccRestoreAck"> I understand that full restore replaces the current recipe, menu and import data with the backup contents.</label><div class="cc-backup-feature">
+<h3>Download individual recipes</h3>
+<p class="admin-note">The ZIP backup will also include a Word document of the complete collection and a separate JSON file for each recipe. JSON files are the import format for bringing one recipe into CC.</p>
+</div>
+<div class="cc-backup-feature">
+<h3>Import one recipe</h3>
+<label>Recipe JSON file<input id="ccSingleRecipeFile" type="file" accept=".json,application/json"></label>
+<button class="secondary" id="ccImportSingleRecipe" type="button" disabled>Import recipe</button>
+<div class="admin-note" id="ccSingleRecipeInfo">Choose an individual recipe JSON file from a Cooking Confidential backup.</div>
+</div>
 <button class="secondary" id="ccRestoreBackup" type="button" disabled>Create safety backup &amp; prepare restore</button>
 </section>
 <section class="admin-card">
