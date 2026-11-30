@@ -9,6 +9,7 @@ const fileInput=document.querySelector('#ccBackupFile');
 const fileInfo=document.querySelector('#ccBackupFileInfo');
 const ack=document.querySelector('#ccRestoreAck');
 const restoreButton=document.querySelector('#ccRestoreBackup');
+const baseUrl=location.href.replace(/admin\\.html(?:\\?.*)?$/,'');
 const bucket='cooking-confidential';
 const format='cooking-confidential-backup';
 const schemaVersion=1;
@@ -143,6 +144,7 @@ const refreshRestoreButton=()=>{
   restoreButton.disabled=!selectedRestore||!ack.checked;
 };
 fileInput.addEventListener('change',async()=>{
+  ack.checked=false;
   selectedRestore=null;safetyBackupReady=false;restoreButton.textContent='Create safety backup & prepare restore';refreshRestoreButton();
   const file=fileInput.files?.[0];if(!file){fileInfo.textContent='Choose a Cooking Confidential backup ZIP to inspect it.';return}
   restoreButton.disabled=true;fileInfo.textContent='Checking backup file…';
@@ -161,13 +163,15 @@ downloadButton.addEventListener('click',async()=>{
 restoreButton.addEventListener('click',async()=>{
   if(!selectedRestore||!ack.checked)return;
   if(!safetyBackupReady){
+    restoreButton.disabled=true;
     try{
       await createBackup();
       safetyBackupReady=true;
       restoreButton.textContent='Apply full restore';
       fileInfo.textContent+=' Safety backup download has started. Check that it is saved, then click Apply full restore.';
       setStatus('Safety backup downloaded. Restore is prepared but has not been applied.','success');
-    }catch(error){setStatus('Safety backup failed; restore was not started. '+error.message,'error')}
+      restoreButton.disabled=false;
+    }catch(error){setStatus('Safety backup failed; restore was not started. '+error.message,'error');restoreButton.disabled=false}
     return;
   }
   const confirmFn=window.ccConfirm;
