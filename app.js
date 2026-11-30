@@ -464,30 +464,35 @@ function cookingIngredientItems(r){
 }
 function startCookingMode(r){
   const steps=cookingMethodSteps(r),ingredients=cookingIngredientItems(r);
-  let stepIndex=0;
   const checked=new Set();
   const content=detailDialog.querySelector('#detailContent');
   detailDialog.classList.add('cc-cooking-mode');
-  const renderCooking=()=>{
-    const current=steps[stepIndex]||'No method steps were found for this recipe.';
-    const progress=steps.length?Math.round(((stepIndex+1)/steps.length)*100):0;
-    content.innerHTML='<button class="close" id="ccExitCook" type="button" aria-label="Back to recipe">×</button>'+
-      '<p class="eyebrow">COOKING MODE</p><h2 class="detail-title">'+esc(r.name)+'</h2>'+
-      '<div class="cc-cook-progress"><div class="cc-cook-progress-fill" style="width:'+progress+'%"></div></div>'+
-      '<div class="cc-cook-step-meta">'+(steps.length?'Step '+(stepIndex+1)+' of '+steps.length:'Method')+'</div>'+
-      '<div class="cc-cook-step">'+esc(current)+'</div>'+
-      '<div class="cc-cook-nav"><button class="secondary" id="ccCookPrev" type="button" '+(stepIndex===0?'disabled':'')+'>Previous</button><button class="primary" id="ccCookNext" type="button" '+(!steps.length||stepIndex>=steps.length-1?'disabled':'')+'>'+(stepIndex>=steps.length-1?'Finished':'Next step')+'</button></div>'+
-      '<details class="cc-cook-ingredients" '+(checked.size===ingredients.length?'':'')+'><summary>Ingredients checklist ('+checked.size+'/'+ingredients.length+')</summary>'+
-      (ingredients.length?'<div class="cc-cook-ingredient-list">'+ingredients.map((item,i)=>'<label><input type="checkbox" data-cook-ingredient="'+i+'" '+(checked.has(i)?'checked':'')+'><span>'+esc(item)+'</span></label>').join('')+'</div>':'<p class="small-note">No ingredient list available.</p>')+
-      '</details><button class="secondary cc-cook-back" id="ccCookBack" type="button">Back to recipe</button>';
-    content.querySelector('#ccExitCook').onclick=exitCookingMode;
-    content.querySelector('#ccCookBack').onclick=exitCookingMode;
-    content.querySelector('#ccCookPrev').onclick=()=>{if(stepIndex>0){stepIndex--;renderCooking()}};
-    content.querySelector('#ccCookNext').onclick=()=>{if(stepIndex<steps.length-1){stepIndex++;renderCooking()}};
-    content.querySelectorAll('[data-cook-ingredient]').forEach(input=>input.addEventListener('change',()=>{const n=Number(input.dataset.cookIngredient);if(input.checked)checked.add(n);else checked.delete(n);const summary=content.querySelector('.cc-cook-ingredients summary');if(summary)summary.textContent='Ingredients checklist ('+checked.size+'/'+ingredients.length+')'}));
+  content.innerHTML='<button class="close" id="ccExitCook" type="button" aria-label="Back to recipe">×</button>'+
+    '<p class="eyebrow">COOKING MODE</p><h2 class="detail-title">'+esc(r.name)+'</h2>'+
+    '<div class="cc-cook-full-method">'+
+    (steps.length?steps.map((step,i)=>'<p class="cc-cook-method-point">'+(steps.length>1?'<span class="cc-cook-method-number">'+(i+1)+'.</span> ':'')+esc(step)+'</p>').join(''):'<p class="small-note">No method steps were found for this recipe.</p>')+
+    '</div>'+
+    '<div class="cc-cook-ingredients-panel">'+
+    '<button class="primary cc-cook-show-ingredients" id="ccShowIngredients" type="button" aria-expanded="false">Show ingredients checklist ('+ingredients.length+')</button>'+
+    '<div class="cc-cook-ingredient-list" id="ccCookIngredientList" hidden>'+
+    (ingredients.length?ingredients.map((item,i)=>'<label><input type="checkbox" data-cook-ingredient="'+i+'"><span>'+esc(item)+'</span></label>').join(''):'<p class="small-note">No ingredient list available.</p>')+
+    '</div></div>'+
+    '<button class="secondary cc-cook-back" id="ccCookBack" type="button">Back to recipe</button>';
+  const exitCookingMode=()=>{detailDialog.classList.remove('cc-cooking-mode');showRecipe(Number(r.id))};
+  content.querySelector('#ccExitCook').onclick=exitCookingMode;
+  content.querySelector('#ccCookBack').onclick=exitCookingMode;
+  const showButton=content.querySelector('#ccShowIngredients'),ingredientList=content.querySelector('#ccCookIngredientList');
+  showButton.onclick=()=>{
+    const open=showButton.getAttribute('aria-expanded')!=='true';
+    showButton.setAttribute('aria-expanded',String(open));
+    ingredientList.hidden=!open;
+    showButton.textContent=(open?'Hide':'Show')+' ingredients checklist ('+checked.size+'/'+ingredients.length+' checked)';
   };
-  function exitCookingMode(){detailDialog.classList.remove('cc-cooking-mode');showRecipe(Number(r.id))}
-  renderCooking();
+  content.querySelectorAll('[data-cook-ingredient]').forEach(input=>input.addEventListener('change',()=>{
+    const n=Number(input.dataset.cookIngredient);
+    if(input.checked)checked.add(n);else checked.delete(n);
+    showButton.textContent=(showButton.getAttribute('aria-expanded')==='true'?'Hide':'Show')+' ingredients checklist ('+checked.size+'/'+ingredients.length+' checked)';
+  }));
 }
 async function openRecipePrintWindow(id,recipeWindow){
   const win=recipeWindow||window.open('about:blank','_blank');
