@@ -45,17 +45,17 @@ const timestamp=()=>{
 const htmlToPlain=value=>{
   if(value==null)return '';
   if(typeof value!=='string')return String(value);
-  const doc=new DOMParser().parseFromString(value.replace(/<br\\s*\\/?\s*>/gi,'\\n').replace(/<\\/(p|div|li|h[1-6])>/gi,'\\n'),'text/html');
-  return (doc.body.textContent||'').replace(/\\u00a0/g,' ').replace(/[ \\t]+\\n/g,'\\n').replace(/\\n{3,}/g,'\\n\\n').trim();
+  const doc=new DOMParser().parseFromString(value.replace(/<br\s*\/?\s*>/gi,'\n').replace(/<\/(p|div|li|h[1-6])>/gi,'\n'),'text/html');
+  return (doc.body.textContent||'').replace(/\u00a0/g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 };
-const recipeSlug=(name,id)=>String(name||'Recipe').normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||('recipe-'+id);
+const recipeSlug=(name,id)=>String(name||'Recipe').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||('recipe-'+id);
 const recipeJson=(recipe)=>({format:'cooking-confidential-recipe',schema_version:1,recipe});
 const recipeText=value=>{
   if(value==null)return '';
   if(typeof value==='string')return htmlToPlain(value);
   if(typeof value==='object'){
     if(typeof value.html==='string')return htmlToPlain(value.html);
-    return Object.entries(value).map(([k,v])=>k+': '+(typeof v==='string'?htmlToPlain(v):JSON.stringify(v))).join('\\n');
+    return Object.entries(value).map(([k,v])=>k+': '+(typeof v==='string'?htmlToPlain(v):JSON.stringify(v))).join('\n');
   }
   return String(value);
 };
@@ -72,13 +72,13 @@ const makeRecipeDocx=async recipes=>{
     if(description)children.push(new Paragraph({children:[new TextRun({text:description})]}));
     children.push(new Paragraph({text:'Ingredients',heading:HeadingLevel.HEADING_2}));
     const ingredients=recipeText(recipe.ingredients);
-    (ingredients?ingredients.split(/\\r?\\n/):['']).forEach(line=>children.push(new Paragraph({text:line.trim()})));
+    (ingredients?ingredients.split(/\r?\n/):['']).forEach(line=>children.push(new Paragraph({text:line.trim()})));
     children.push(new Paragraph({text:'Method',heading:HeadingLevel.HEADING_2}));
     const method=htmlToPlain(recipe.method);
-    (method?method.split(/\\r?\\n/):['']).forEach(line=>children.push(new Paragraph({text:line.trim()})));
+    (method?method.split(/\r?\n/):['']).forEach(line=>children.push(new Paragraph({text:line.trim()})));
     if(recipe.personal_notes){
       children.push(new Paragraph({text:'Notes',heading:HeadingLevel.HEADING_2}));
-      htmlToPlain(recipe.personal_notes).split(/\\r?\\n/).forEach(line=>children.push(new Paragraph({text:line.trim()})));
+      htmlToPlain(recipe.personal_notes).split(/\r?\n/).forEach(line=>children.push(new Paragraph({text:line.trim()})));
     }
     const meta=[recipe.cuisine,recipe.course,recipe.servings].filter(Boolean).join(' · ');
     if(meta)children.push(new Paragraph({text:meta,style:'Caption'}));
