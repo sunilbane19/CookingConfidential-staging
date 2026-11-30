@@ -434,13 +434,27 @@ function cookingMethodSteps(r){
   const root=doc.body.firstElementChild;
   const lists=[...root.querySelectorAll('ol,ul')].filter(list=>list.querySelector('li'));
   if(lists.length){
-    const steps=lists.flatMap(list=>[...list.children].filter(el=>el.tagName==='LI').map(li=>li.textContent.replace(/\s+/g,' ').trim()).filter(Boolean));
-    if(steps.length)return steps;
+    const items=lists.flatMap(list=>[...list.children].filter(el=>el.tagName==='LI').map(li=>li.textContent.replace(/\s+/g,' ').trim()).filter(Boolean));
+    if(items.length)return items;
   }
-  const paragraphs=[...root.querySelectorAll('p')].map(p=>p.textContent.replace(/\s+/g,' ').trim()).filter(Boolean);
-  const source=paragraphs.length?paragraphs:root.textContent.split(/\n+/).map(s=>s.trim()).filter(Boolean);
-  const steps=source.flatMap(line=>line.split(/(?:(?<=\. )|(?<=; )|(?<=\n))(?=(?:Step\s*)?\d+[.)]\s+)/i).map(s=>s.trim()).filter(Boolean));
-  return steps.length?steps:source;
+  const html=root.innerHTML
+    .replace(/<br\s*\/?\s*>/gi,'\n')
+    .replace(/<\/(?:p|div|li)>/gi,'\n')
+    .replace(/<(?:p|div|li)\b[^>]*>/gi,'');
+  const holder=document.createElement('div');
+  holder.innerHTML=html;
+  const text=holder.textContent||'';
+  const normalized=text.replace(/\r/g,'').replace(/[ \t]+/g,' ').trim();
+  if(!normalized)return [];
+  const marker=/(?:Step\s*)?\d{1,2}[.)]:?\s+(?=[A-Z])|[•●▪‣][ \t]*/g;
+  const hasMarkers=/(?:Step\s*)?\d{1,2}[.)]:?\s+(?=[A-Z])|[•●▪‣][ \t]*/.test(normalized);
+  let parts;
+  if(hasMarkers){
+    parts=normalized.split(/(?=(?:Step\s*)?\d{1,2}[.)]:?\s+(?=[A-Z])|[•●▪‣][ \t]*)/g);
+  }else{
+    parts=normalized.split(/\n+/);
+  }
+  return parts.map(part=>part.replace(/^\s*(?:(?:Step\s*)?\d{1,2}[.)]:?\s*|[•●▪‣-]\s*)/i,'').replace(/\s+/g,' ').trim()).filter(Boolean);
 }
 function cookingIngredientItems(r){
   const html=ingredientsHtml(r)||'',doc=new DOMParser().parseFromString('<div>'+html+'</div>','text/html'),root=doc.body.firstElementChild;
