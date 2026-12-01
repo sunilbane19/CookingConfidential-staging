@@ -113,6 +113,20 @@ body{min-height:100vh}
 </div>
 </main>
 <script type="module" src="ui-messages.js?v=1.0.1"></script><script type="module" src="admin.js?v=1.0.5"></script>
-<script>document.addEventListener("click",function(e){if(e.target&&e.target.id==="ccDownloadBackup"){var s=document.getElementById("ccBackupProgress");if(s){s.textContent="Download button click received. Waiting for backup module…";s.style.display="block";setTimeout(function(){if(s.textContent==="Download button click received. Waiting for backup module…"){s.textContent="The backup script did not respond. Please send this message and a screenshot to support.";s.className="cc-backup-progress error";}},1800);}}},true);</script><script type="module" src="cc-backup.js?v=1.0.8"></script>
+<script>document.addEventListener("click",function(e){if(e.target&&e.target.id==="ccDownloadBackup"){var s=document.getElementById("ccBackupProgress");if(s){s.textContent="Download button click received. Waiting for backup module…";s.style.display="block";setTimeout(function(){if(s.textContent==="Download button click received. Waiting for backup module…"){s.textContent="The backup script did not respond. Please send this message and a screenshot to support.";s.className="cc-backup-progress error";}},1800);}}},true);</script><script type="module">
+(async()=>{
+  const status=document.getElementById('ccBackupProgress');
+  try{
+    status.textContent='Loading backup module…';
+    await import('./cc-backup.js?v=1.0.9');
+    status.textContent='Backup module initialized. Click Download backup to create a ZIP.';
+  }catch(error){
+    status.textContent='Backup module failed to load: '+(error?.message||String(error));
+    status.className='cc-backup-progress error';
+    status.style.display='block';
+    console.error('Cooking Confidential backup module load failed',error);
+  }
+})();
+</script>
 </body>
 </html>
