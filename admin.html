@@ -118,7 +118,7 @@ body{min-height:100vh}
   const status=document.getElementById('ccBackupProgress');
   try{
     status.textContent='Loading backup module…';
-    await import('./cc-backup.js?v=1.0.9');
+    await import('./cc-backup.js?v=1.1.0');
     status.textContent='Backup module initialized. Click Download backup to create a ZIP.';
   }catch(error){
     status.textContent='Backup module failed to load: '+(error?.message||String(error));
