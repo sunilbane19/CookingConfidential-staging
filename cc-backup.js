@@ -25,10 +25,31 @@ const tables={
 };
 let selectedRestore=null;
 let safetyBackupReady=false;
+let JSZip=null;
+const loadJSZip=async()=>{
+  if(JSZip)return JSZip;
+  let lastError;
+  for(const url of ['https://esm.sh/jszip@3.10.1','https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm']){
+    try{
+      const module=await import(url);
+      JSZip=module.default||module.JSZip||module;
+      if(typeof JSZip.loadAsync!=='function')throw new Error('ZIP library loaded without loadAsync');
+      return JSZip;
+    }catch(error){lastError=error}
+  }
+  throw new Error('Could not load the ZIP library. Check your internet connection or browser content blocker. '+(lastError?.message||''));
+};
 
 const setStatus=(message,type='')=>{
   progress.textContent=message;
   progress.className='cc-backup-progress'+(type?' '+type:'');
+  progress.style.display='block';
+  progress.style.minHeight='22px';
+  progress.style.padding='8px 10px';
+  progress.style.marginTop='8px';
+  progress.style.borderRadius='8px';
+  progress.style.background='rgba(255,255,255,.75)';
+  progress.style.whiteSpace='normal';
 };
 const bytesLabel=n=>{
   if(n<1024)return n+' B';
@@ -125,8 +146,8 @@ const createBackup=async()=>{
   downloadButton.disabled=true;
   let docxWarning='';
   try{
-    setStatus('Starting backup… loading backup tools.');
-    const {default:JSZip}=await import('https://esm.sh/jszip@3.10.1');
+    setStatus('Starting backup… loading ZIP library.');
+    await loadJSZip();
     setStatus('Reading Cooking Confidential data…');
     const data={};
     for(const[key,table]of Object.entries(tables)){
@@ -187,6 +208,7 @@ const isValidPayload=payload=>{
 };
 const inspectBackup=async file=>{
   if(!file)throw new Error('Choose a backup ZIP file first.');
+  await loadJSZip();
   const zip=await JSZip.loadAsync(file);
   const manifestFile=zip.file('manifest.json');
   const databaseFile=zip.file('database.json');
@@ -257,12 +279,23 @@ singleImportButton?.addEventListener('click',async()=>{
     selectedSingleRecipe=null;singleFileInput.value='';
   }catch(error){singleRecipeInfo.textContent='Import failed: '+error.message;singleImportButton.disabled=false}
 });
-downloadButton.addEventListener('click',async()=>{
+downloadButton.addEventListener('click',async event=>{
+  event.preventDefault();
+  if(downloadButton.dataset.running==='true')return;
+  downloadButton.dataset.running='true';
   downloadButton.disabled=true;
-  setStatus('Backup requested. Preparing your file…');
-  try{await createBackup()}catch(error){setStatus('Backup failed: '+error.message,'error')}
-  finally{downloadButton.disabled=false}
+  setStatus('Backup requested. Starting…');
+  try{await createBackup()}catch(error){setStatus('Backup failed: '+(error?.message||String(error)),'error')}
+  finally{downloadButton.dataset.running='false';downloadButton.disabled=false}
 });
+window.addEventListener('error',event=>{
+  if(event.filename&&event.filename.includes('cc-backup.js'))setStatus('Backup module error: '+event.message,'error');
+});
+window.addEventListener('unhandledrejection',event=>{
+  const reason=event.reason;
+  setStatus('Backup module error: '+(reason?.message||String(reason)),'error');
+});
+setStatus('Backup and restore tools loaded. Click Download backup to create a ZIP.');
 restoreButton.addEventListener('click',async()=>{
   if(!selectedRestore||!ack.checked)return;
   if(!safetyBackupReady){
