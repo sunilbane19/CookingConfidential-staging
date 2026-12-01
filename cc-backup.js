@@ -1,6 +1,4 @@
 import { supabase } from './supabase-client.js?v=1.0.1';
-import JSZip from 'https://esm.sh/jszip@3.10.1';
-import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'https://esm.sh/docx@9.5.1';
 
 const card=document.querySelector('#ccBackupRestoreCard');
 if(!card)return;
@@ -60,6 +58,7 @@ const recipeText=value=>{
   return String(value);
 };
 const makeRecipeDocx=async recipes=>{
+  const {Document,Packer,Paragraph,TextRun,HeadingLevel}=await import('https://esm.sh/docx@9.5.1');
   const children=[
     new Paragraph({text:'Cooking Confidential',heading:HeadingLevel.TITLE}),
     new Paragraph({text:'Recipe Collection',heading:HeadingLevel.HEADING_1}),
@@ -125,6 +124,8 @@ const listObjects=async(prefix='')=>{
 const createBackup=async()=>{
   downloadButton.disabled=true;
   try{
+    setStatus('Starting backup… loading backup tools.');
+    const {default:JSZip}=await import('https://esm.sh/jszip@3.10.1');
     setStatus('Reading Cooking Confidential data…');
     const data={};
     for(const[key,table]of Object.entries(tables)){
@@ -147,9 +148,15 @@ const createBackup=async()=>{
       const fileName=String(recipe.id).padStart(5,'0')+'-'+recipeSlug(recipe.name,recipe.id)+'.json';
       recipeFolder.file(fileName,JSON.stringify(recipeJson(recipe),null,2));
     });
-    const collectionDocx=await makeRecipeDocx(data.recipes);
-    zip.file('Cooking_Confidential_Recipe_Collection.docx',collectionDocx);
-    setStatus('Added '+data.recipes.length+' individual recipe files and the Word collection.');
+    try{
+      const collectionDocx=await makeRecipeDocx(data.recipes);
+      zip.file('Cooking_Confidential_Recipe_Collection.docx',collectionDocx);
+      setStatus('Added '+data.recipes.length+' individual recipe files and the Word collection.');
+    }catch(docxError){
+      manifest.docx_export_warning='Word collection could not be generated: '+docxError.message;
+      zip.file('manifest.json',JSON.stringify(manifest,null,2));
+      setStatus('Word export unavailable; continuing with individual recipe files and full backup. '+docxError.message);
+    }
     let completed=0;
     for(let i=0;i<assets.length;i+=4){
       const batch=assets.slice(i,i+4);
@@ -249,7 +256,10 @@ singleImportButton?.addEventListener('click',async()=>{
   }catch(error){singleRecipeInfo.textContent='Import failed: '+error.message;singleImportButton.disabled=false}
 });
 downloadButton.addEventListener('click',async()=>{
-  try{await createBackup()}catch(error){setStatus(error.message,'error')}
+  downloadButton.disabled=true;
+  setStatus('Backup requested. Preparing your file…');
+  try{await createBackup()}catch(error){setStatus('Backup failed: '+error.message,'error')}
+  finally{downloadButton.disabled=false}
 });
 restoreButton.addEventListener('click',async()=>{
   if(!selectedRestore||!ack.checked)return;
