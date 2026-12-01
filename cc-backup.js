@@ -123,6 +123,7 @@ const listObjects=async(prefix='')=>{
 };
 const createBackup=async()=>{
   downloadButton.disabled=true;
+  let docxWarning='';
   try{
     setStatus('Starting backup… loading backup tools.');
     const {default:JSZip}=await import('https://esm.sh/jszip@3.10.1');
@@ -153,7 +154,8 @@ const createBackup=async()=>{
       zip.file('Cooking_Confidential_Recipe_Collection.docx',collectionDocx);
       setStatus('Added '+data.recipes.length+' individual recipe files and the Word collection.');
     }catch(docxError){
-      manifest.docx_export_warning='Word collection could not be generated: '+docxError.message;
+      docxWarning=docxError.message;
+      manifest.docx_export_warning='Word collection could not be generated: '+docxWarning;
       zip.file('manifest.json',JSON.stringify(manifest,null,2));
       setStatus('Word export unavailable; continuing with individual recipe files and full backup. '+docxError.message);
     }
@@ -173,7 +175,7 @@ const createBackup=async()=>{
     });
     const name='Cooking_Confidential_Backup_'+timestamp()+'.zip';
     downloadBlob(blob,name);
-    setStatus('Backup ready: '+name+' ('+bytesLabel(blob.size)+'). Keep this file in a safe place.','success');
+    setStatus('Backup ready: '+name+' ('+bytesLabel(blob.size)+'). Keep this file in a safe place.'+(docxWarning?' Word document was not included: '+docxWarning:''),'success');
     return{name,blob,manifest};
   }finally{
     downloadButton.disabled=false;
