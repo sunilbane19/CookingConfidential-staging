@@ -1,7 +1,6 @@
 import { supabase } from './supabase-client.js?v=1.0.1';
 
 const card=document.querySelector('#ccBackupRestoreCard');
-if(!card)return;
 const progress=document.querySelector('#ccBackupProgress');
 const downloadButton=document.querySelector('#ccDownloadBackup');
 const fileInput=document.querySelector('#ccBackupFile');
