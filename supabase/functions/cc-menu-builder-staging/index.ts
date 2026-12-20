@@ -14,8 +14,8 @@ Deno.serve(async(req:Request)=>{
  const supabase=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:auth}}});
  const {data:{user},error:userError}=await supabase.auth.getUser();
  if(userError||!user)return reply({error:"Your session has expired. Please sign in again."},401);
- const apiKey=Deno.env.get("OPENAI_API_KEY");
- if(!apiKey)return reply({error:"Menu Builder AI is not configured yet. An OpenAI API key must be added as the OPENAI_API_KEY secret for the Staging Supabase function."},503);
+ const apiKey=Deno.env.get("OPENROUTER_API_KEY");
+ if(!apiKey)return reply({error:"Menu Builder AI is not configured. Add OPENROUTER_API_KEY to the Supabase Edge Function secrets."},503);
  let body:any;try{body=await req.json()}catch{return reply({error:"Invalid request body."},400)}
  const prompt=clean(body?.prompt);
  if(!prompt)return reply({error:"Please describe the menu you want."},400);
@@ -52,7 +52,7 @@ SOURCE PRIORITY:
 Each requested course must be a separate section; dishes array counts must match the user's requested quantities. Include only fields relevant to each source. Keep AI recipes practical and complete.`;
  const userMessage={prompt,current_menu:current,context,recipe_collection:safeRecipes,conversation:history};
  try{
-  const response=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-4o-mini",temperature:0.35,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(userMessage)}]})});
+  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging"},body:JSON.stringify({model:"openrouter/free",temperature:0.35,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(userMessage)}]})});
   const raw=await response.text();
   if(!response.ok){console.error("Menu Builder provider error",response.status,raw.slice(0,1200));return reply({error:"The menu service could not complete the request. Please try again shortly."},502)}
   const data=JSON.parse(raw),content=data?.choices?.[0]?.message?.content;
