@@ -106,7 +106,17 @@ async function generate(isRevision){
     recipes:recipes.map(r=>({id:r.id,name:r.name,cuisine:r.cuisine,course:r.course,recipe_type:r.recipe_type,description:r.description,servings:r.servings,diet:r.diet,dietary_tags:r.dietary_tags,occasion:r.occasion})),
     context:{month:new Date().getMonth()+1,year:new Date().getFullYear(),region:'India',guest_count:Number(dialog.querySelector('#ccAiMenuGuests').value)||null}
   }});
-  if(error)throw new Error(data?.error||error.message||'Menu generation failed.');
+  if(error){
+   let detail=data?.error||'';
+   try{
+    if(!detail&&error.context&&typeof error.context.json==='function'){
+     const payload=await error.context.clone().json();
+     detail=payload?.error||payload?.message||'';
+    }
+   }catch(_){}
+   if(!detail)detail=error.message||'Menu generation failed.';
+   throw new Error(detail);
+  }
   const result=data?.menu||data;
   if(!Array.isArray(result.sections)||!result.sections.length)throw new Error('The menu response was incomplete. Please try again with a clearer request.');
   state.menu=result;
