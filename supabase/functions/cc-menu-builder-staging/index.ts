@@ -113,7 +113,7 @@ Each requested course must be a separate section; dish counts must match the req
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),14000);
   try{
-   const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging"},body:JSON.stringify({model,temperature:0.2,max_tokens:5000,provider:{sort:" throughput"},response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(userMessage)}]})});
+   const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging"},body:JSON.stringify({model,temperature:0.2,max_tokens:5000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(userMessage)}]})});
    const raw=await response.text();
    if(!response.ok){
     console.error("Menu Builder model failed",{model,status:response.status,body:raw.slice(0,700)});
