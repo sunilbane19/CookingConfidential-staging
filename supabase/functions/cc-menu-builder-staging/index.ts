@@ -8,49 +8,39 @@ const allowedCourses=new Set(["Starter","Main","Side","Dessert","Soup","Salad","
 const STOP=new Set(["with","from","that","this","have","would","like","menu","build","make","serve","some","dish","dishes","course","prefer","please","and","the","for","one","two","three","four","guests","guest","people","person","vegetarian","non","veg"]);
 function fallbackInterpret(prompt:string){
  const p=prompt.toLowerCase();
- const wordNums:any={one:1,a:1,an:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
- const number=(s:string)=>/^\\d+$/.test(s)?Number(s):wordNums[s]||null;
- const cuisineNames=["Spanish","Greek","Indian","Italian","French","Mexican","Thai","Chinese","Japanese","Korean","Vietnamese","Turkish","Moroccan","Lebanese","Mediterranean","British","American","Sri Lankan","Goan","Portuguese"];
- const found=cuisineNames.filter(x=>new RegExp("\\b"+x.toLowerCase().replace(" ","\\s+")+"\\b","i").test(p));
- const cuisine=found[0]||null;
- const alternates:string[]=[];
- const fallbackMatch=p.match(/(?:add|include|use|try|fall back to)\\s+(?:some\\s+)?([a-z]+)\\s+(?:recipes?\\s+)?(?:if|when|whereas)|(?:if|when)[^.!?]{0,70}?(?:not enough|insufficient|don't have enough)[^.!?]{0,50}?(?:add|use|include)?\\s*([a-z]+)\\s+(?:recipes?\\s+)?/i);
- const alt=(fallbackMatch?.[1]||fallbackMatch?.[2]||"").toLowerCase();
- const altCuisine=cuisineNames.find(x=>x.toLowerCase()===alt);
- if(altCuisine&&altCuisine!==cuisine)alternates.push(altCuisine);
- const aliases:any={starter:["starter","starters","appetizer","appetizers","appetiser","appetisers","tapas"],main:["main","mains","main course","main courses","entree","entrees"],side:["side","sides"],dessert:["dessert","desserts","sweet","sweets","pudding"],soup:["soup","soups"],salad:["salad","salads"],bread:["bread"],snack:["snack","snacks"],breakfast:["breakfast"],brunch:["brunch"]};
- const courseLabels:any={starter:"Starter",main:"Main",side:"Side",dessert:"Dessert",soup:"Soup",salad:"Salad",bread:"Bread",snack:"Snack",breakfast:"Breakfast",brunch:"Brunch"};
+ const nums:any={one:1,a:1,an:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+ const n=(s:string)=>/^\d+$/.test(s)?Number(s):nums[s]||null;
+ const cuisines=["Spanish","Greek","Indian","Italian","French","Mexican","Thai","Chinese","Japanese","Korean","Vietnamese","Turkish","Moroccan","Lebanese","Mediterranean","British","American","Sri Lankan","Goan","Portuguese"];
+ const cuisine=cuisines.find(x=>p.includes(x.toLowerCase()))||null;
+ const altMatch=p.match(/(?:add|include|use|try|fall back to)\s+(?:some\s+)?(spanish|greek|indian|italian|french|mexican|thai|chinese|japanese|korean|vietnamese|turkish|moroccan|lebanese|mediterranean|british|american|sri lankan|goan|portuguese)\s+(?:recipes?\s+)?(?:if|when)|(?:if|when)[^.!?]{0,100}?(?:not enough|insufficient|don't have enough)[^.!?]{0,60}?(?:add|use|include)?\s*(spanish|greek|indian|italian|french|mexican|thai|chinese|japanese|korean|vietnamese|turkish|moroccan|lebanese|mediterranean|british|american|sri lankan|goan|portuguese)/i);
+ const alt=(altMatch?.[1]||altMatch?.[2]||"").toLowerCase();
+ const altCuisine=cuisines.find(x=>x.toLowerCase()===alt);
+ const alternates=altCuisine&&altCuisine!==cuisine?[altCuisine]:[];
+ const aliases:any={Starter:/\b(starters?|appetizers?|appetisers?|tapas)\b/i,Main:/\b(mains?|main courses?|entrees?)\b/i,Dessert:/\b(desserts?|sweets?|puddings?)\b/i,Side:/\b(sides?|accompaniments?)\b/i,Soup:/\b(soups?)\b/i,Salad:/\b(salads?)\b/i,Bread:/\b(bread)\b/i,Snack:/\b(snacks?)\b/i,Breakfast:/\b(breakfast)\b/i,Brunch:/\b(brunch)\b/i};
+ const only=/\b(?:only|just)\s+(?:the\s+)?(?:starters?|appetizers?|appetisers?|tapas|mains?|main courses?|entrees?|desserts?|sweets?|puddings?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\b|\b(?:starters?|appetizers?|appetisers?|tapas|mains?|main courses?|entrees?|desserts?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\s+only\b/i.test(p);
  const courses:any[]=[];
- const only=p.match(/\\b(?:only|just)\\s+(starters?|appetizers?|appetisers?|tapas|mains?|main courses?|desserts?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\\b|\\b(starters?|appetizers?|appetisers?|tapas|mains?|main courses?|desserts?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\\s+only\\b/i);
  if(only){
-  const label=(only[1]||only[2]).toLowerCase();
-  const key=Object.keys(aliases).find(k=>aliases[k].includes(label))||"starter";
-  const countMatch=p.match(/\\b(\\d+|one|two|three|four|five|six|seven|eight|nine|ten)\\s+(?:different\\s+)?(?:starters?|appetizers?|appetisers?|tapas|mains?|desserts?|soups?|salads?|sides?|dishes|snacks?)\\b/i);
-  courses.push({course:courseLabels[key],count:number(countMatch?.[1]||"")|| (key==="starter"&&/tapas/.test(label)?3:1)});
+  const key=Object.keys(aliases).find(k=>aliases[k].test(p.replace(/\b(?:only|just)\b/i,"")))||"Starter";
+  const match=p.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:different\s+)?(?:starters?|appetizers?|appetisers?|tapas|mains?|main courses?|entrees?|desserts?|soups?|salads?|sides?|dishes|snacks?)\b/i);
+  courses.push({course:key,count:n(match?.[1]||"")||(key==="Starter"&&/\btapas\b/i.test(p)?3:1)});
  }else{
-  for(const [key,words] of Object.entries(aliases)){
-   const escaped=words.map((w:string)=>w.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")).join("|");
-   const re=new RegExp("\\b(\\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\\s*(?:"+escaped+")\\b","i");
-   const m=p.match(re);
-   if(m)courses.push({course:courseLabels[key],count:number(m[1]||"")||1});
+  for(const [course,re] of Object.entries(aliases)){
+   const m=p.match(new RegExp("(\\\\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\\\\s*"+re.source.slice(2,-2),"i"));
+   if(m)courses.push({course,count:n(m[1]||"")||1});
   }
  }
  if(!courses.length){
-  if(/\\b(?:dinner|supper)\\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
-  else if(/\\blunch\\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1});
-  else if(cuisine&&/\\bmenu\\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
+  if(/\b(?:dinner|supper)\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
+  else if(/\blunch\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1});
+  else if(cuisine&&/\bmenu\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
   else return null;
  }
  const include:string[]=[],exclude:string[]=[],constraints:string[]=[];
- if(/\\bvegan\\b/.test(p))include.push("vegan");
- else if(/\\bvegetarian|veg\\b/.test(p))include.push("vegetarian");
- if(/\\bno\\s+(?:fish|seafood|shellfish|meat|dairy|gluten|nuts?)\\b/.test(p)){
-  const m=p.match(/\\bno\\s+(fish|seafood|shellfish|meat|dairy|gluten|nuts?)\\b/);if(m)exclude.push(m[1]);
- }
- if(/\\bnon.?veg(?:etarian)?\\b/.test(p)&&/\\bvegetarian|veg\\b/.test(p))constraints.push("Include both vegetarian and non-vegetarian choices where the requested course count allows.");
- const guestMatch=p.match(/\\b(?:for|serves?)\\s+(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\b(\\d+)\\s+guests?\\b/i);
- const guestCount=number(guestMatch?.[1]||guestMatch?.[2]||"");
- return {cuisine,alternate_cuisines:alternates,allow_cuisine_fallback:alternates.length>0,courses,include_dietary:include,exclude_dietary:exclude,guest_count:guestCount,occasion:null,only_courses:!!only,constraints,needs_clarification:false,clarification_question:null};
+ if(/\bvegan\b/.test(p))include.push("vegan");else if(/\bvegetarian\b|\bveg\b/.test(p))include.push("vegetarian");
+ const no=p.match(/\bno\s+(fish|seafood|shellfish|meat|dairy|gluten|nuts?)\b/i);if(no)exclude.push(no[1].toLowerCase());
+ if(/\bnon.?veg(?:etarian)?\b/.test(p)&&/\bvegetarian\b|\bveg\b/.test(p))constraints.push("Include both vegetarian and non-vegetarian choices where the requested course count allows.");
+ const guest=p.match(/\b(?:for|serves?)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b(\d+)\s+guests?\b/i);
+ return {cuisine,alternate_cuisines:alternates,allow_cuisine_fallback:alternates.length>0,courses,include_dietary:include,exclude_dietary:exclude,guest_count:n(guest?.[1]||guest?.[2]||""),occasion:null,only_courses:only,constraints,needs_clarification:false,clarification_question:null};
 }
 function selectCandidates(recipes:any[],prompt:string,context:any){
  const terms=(prompt.toLowerCase().match(/[a-z]{3,}/g)||[]).filter(t=>!STOP.has(t));
@@ -103,6 +93,7 @@ Deno.serve(async(req:Request)=>{
    let response:Response|null=null,raw="",lastError="",usedIntentModel="";
    const intentModels=["google/gemma-4-31b-it:free","google/gemma-4-26b-a4b-it:free","nvidia/nemotron-3.5-lightning:free"];
    for(const model of intentModels){
+    if(!apiKey){lastError="OPENROUTER_API_KEY is not configured";break;}
     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5200);
     try{
      const attemptResponse=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging - Request Interpreter"},body:JSON.stringify({model,temperature:0.1,max_tokens:900,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:prompt}]})});
@@ -119,13 +110,13 @@ Deno.serve(async(req:Request)=>{
     return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"OpenRouter unavailable"}},200);
    }
    const data=JSON.parse(raw);const content=data?.choices?.[0]?.message?.content;
-   if(!content)return reply({error:"The language model returned no interpretation. Please rephrase your request.",code:"EMPTY_INTERPRETATION",retryable:true},502);
+   if(!content){const fallback=fallbackInterpret(prompt);if(fallback)return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"Empty model response"}},200);return reply({error:"The language model returned no interpretation. Please rephrase your request.",code:"EMPTY_INTERPRETATION",retryable:true},502);}
    const intent=JSON.parse(content);
    if(!Array.isArray(intent.courses)||intent.courses.length>8)return reply({error:"The request interpretation was incomplete. Please rephrase it.",code:"INVALID_INTENT",retryable:true},502);
    const normalized=intent.courses.map((x:any)=>({course:allowedCourses.has(clean(x.course))?clean(x.course):null,count:Math.max(1,Math.min(20,Number(x.count)||1))}));
    if(normalized.some((x:any)=>!x.course))return reply({error:"I couldn't identify the requested courses. Please rephrase your request.",code:"INVALID_COURSE",retryable:true},502);
    return reply({intent:{...intent,courses:normalized, cuisine:clean(intent.cuisine)||null,alternate_cuisines:Array.isArray(intent.alternate_cuisines)?intent.alternate_cuisines.map(clean):[],allow_cuisine_fallback:intent.allow_cuisine_fallback===true, include_dietary:Array.isArray(intent.include_dietary)?intent.include_dietary.map(clean):[],exclude_dietary:Array.isArray(intent.exclude_dietary)?intent.exclude_dietary.map(clean):[],guest_count:Number(intent.guest_count)||null,constraints:Array.isArray(intent.constraints)?intent.constraints.map(clean):[]},diagnostics:{mode:"intent_interpretation",model:data?.model||usedIntentModel}},200);
-  }catch(error){console.error("Menu intent interpretation exception",String(error));return reply({error:"The language model could not interpret that request. Please try again.",code:"INTERPRETATION_FAILED",retryable:true},502);}
+  }catch(error){console.error("Menu intent interpretation exception",String(error));const fallback=fallbackInterpret(prompt);if(fallback)return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"Model response could not be parsed"}},200);return reply({error:"I could not interpret that request. Please specify the courses you want.",code:"INTERPRETATION_FAILED",retryable:true},503);}
  }
  const recipes=Array.isArray(body?.recipes)?body.recipes.slice(0,1000):[];
  const safeRecipes=recipes.map((r:any)=>({id:Number(r.id),name:clean(r.name),cuisine:clean(r.cuisine),course:clean(r.course),recipe_type:clean(r.recipe_type),description:clean(r.description),servings:clean(r.servings),diet:Array.isArray(r.diet)?r.diet.slice(0,8):[],dietary_tags:Array.isArray(r.dietary_tags)?r.dietary_tags.slice(0,8):[],occasion:clean(r.occasion)})).filter((r:any)=>Number.isInteger(r.id)&&r.id>0&&r.name);
