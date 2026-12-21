@@ -142,7 +142,7 @@ function styles(){
  .cc-menu-view-meta{font:13px/1.5 Georgia,serif;color:var(--muted)}
  .cc-menu-view-body{padding:28px 34px;flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;font:16px/1.6 Georgia,"Times New Roman",serif}
  .cc-menu-view-line{margin:0 0 12px;min-height:0;padding:0;border:0;line-height:1.55}
- .cc-menu-view-line h1,.cc-menu-view-line h2,.cc-menu-view-line h3,.cc-menu-view-line h4{font-family:Georgia,serif;line-height:1.2;margin:12px 0 7px}
+ .cc-menu-view-line h1,.cc-menu-view-line h2,.cc-menu-view-line h3,.cc-menu-view-line h4{font-family:Georgia,serif;line-height:1.2;margin:12px 0 7px;text-align:center}
  .cc-menu-view-line ul,.cc-menu-view-line ol{padding-left:24px;margin:5px 0 12px}
  .cc-menu-view-divider{border:0;border-top:1px solid var(--line);margin:18px 0}
  .cc-menu-view-actions{display:flex;flex:0 0 auto;justify-content:flex-end;flex-wrap:wrap;gap:9px;padding:14px 34px 22px;border-top:1px solid var(--line);background:var(--card)}
@@ -603,7 +603,7 @@ async function showMenu(menu){
    return '<div class="cc-menu-view-line">'+html+'</div>';
  }).join('');
  const date=formatMenuDate(menu.menu_date||'');
- d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary" data-view-fav>'+(menu.is_favourite?'★ Remove favourite':'☆ Add to favourites')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
+ d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary cc-favourite-toggle" data-view-fav aria-label="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'" title="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'">'+(menu.is_favourite?'♥':'♡')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
  if(!d.isConnected)document.body.appendChild(d);
  d.querySelector('.cc-menu-view-close').onclick=()=>d.close();
  d.querySelector('[data-view-fav]').onclick=async()=>{
@@ -613,7 +613,7 @@ async function showMenu(menu){
    menu.is_favourite=Boolean(result.data?.is_favourite);
    const cached=(window.ccMenus||[]).find(x=>Number(x.id)===Number(menu.id));
    if(cached)cached.is_favourite=menu.is_favourite;
-   d.querySelector('[data-view-fav]').textContent=menu.is_favourite?'★ Remove favourite':'☆ Add to favourites';
+   d.querySelector('[data-view-fav]').textContent=menu.is_favourite?'♥':'♡';d.querySelector('[data-view-fav]').setAttribute('aria-label',menu.is_favourite?'Remove from favourites':'Add to favourites');d.querySelector('[data-view-fav]').title=menu.is_favourite?'Remove from favourites':'Add to favourites';
    window.ccRenderMenus?.();
  };
  d.querySelector('[data-view-share]').onclick=()=>shareMenu(menu);
