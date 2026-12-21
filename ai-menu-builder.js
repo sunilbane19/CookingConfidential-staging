@@ -159,27 +159,54 @@ function inferMenuRequest(prompt){
  if(!courses.length)throw new Error('I understand the cuisine or occasion, but need a little more detail. Try “Spanish tapas”, “Italian dinner”, “Greek vegetarian lunch”, or specify course quantities.');
  return {courses,cuisine,guests,vegetarian:/\b(?:vegetarian|veggie|meat.?free)\b/.test(p)&&! /\bnon.?vegetarian|non.?veg\b/.test(p),nonVegetarian:/\bnon.?vegetarian|non.?veg\b/.test(p)};
 }
-function buildMenu(prompt){
- const request=inferMenuRequest(prompt);
- const {courses,cuisine,guests}=request;
+async function buildMenu(prompt){
+ const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'interpret',prompt}});
+ if(error)throw new Error(data?.error||error.message||'Could not interpret your menu request.');
+ if(data?.error)throw new Error(data.error);
+ const intent=data?.intent;
+ if(!intent||!Array.isArray(intent.courses)||!intent.courses.length)throw new Error('I could not determine the courses you want. Please rephrase your request.');
+ if(intent.needs_clarification)throw new Error(intent.clarification_question||'Could you clarify what kind of menu you would like?');
+ const cuisine=String(intent.cuisine||'').toLowerCase();
  const used=new Set(),sections=[];
- for(const c of courses){
-  let pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===c.key&&!used.has(Number(r.id)));
-  if(cuisine){
-   const matching=pool.filter(r=>[r.cuisine,r.country,r.region].some(v=>String(v||'').toLowerCase().includes(cuisine)));
-   if(matching.length)pool=matching;
-   else throw new Error('I could not find a '+cuisine+' '+courseLabel(c.key).toLowerCase()+' in your CC collection. No recipes have been invented or added.');
-  }
-  if(request.vegetarian)pool=pool.filter(r=>dietClass(r)==='veg');
-  if(request.nonVegetarian)pool=pool.filter(r=>dietClass(r)==='nonveg');
+ const includes=(intent.include_dietary||[]).map(x=>String(x).toLowerCase());
+ const excludes=(intent.exclude_dietary||[]).map(x=>String(x).toLowerCase());
+ const constraints=(intent.constraints||[]).join(' ').toLowerCase();
+ const wantsBothMainTypes=/vegetarian/.test(constraints)&&/non.?vegetarian|non.?veg/.test(constraints);
+ for(const item of intent.courses){
+  const courseName=String(item.course||''),key=normCourse(courseName),count=Math.max(1,Math.min(20,Number(item.count)||1));
+  let pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===key&&!used.has(Number(r.id)));
+  if(cuisine)pool=pool.filter(r=>[r.cuisine,r.country,r.region].some(v=>String(v||'').toLowerCase().includes(cuisine)));
+  if(includes.length)pool=pool.filter(r=>{
+   const tags=tagsOf(r),cls=dietClass(r);
+   return includes.every(pref=>{
+    if(pref.includes('vegan'))return tags.includes('vegan');
+    if(pref.includes('vegetarian'))return cls==='veg';
+    if(pref.includes('pescatarian'))return tags.includes('pescatarian');
+    if(pref.includes('seafood'))return /(fish|shellfish|seafood|pescatarian)/.test(tags);
+    return tags.includes(pref);
+   });
+  });
+  if(excludes.length)pool=pool.filter(r=>{
+   const tags=tagsOf(r),text=[r.name,r.description,JSON.stringify(r.ingredients||[])].join(' ').toLowerCase();
+   return !excludes.some(pref=>{
+    if(pref.includes('shellfish'))return /shellfish|prawn|shrimp|crab|lobster|mussel|clam|oyster|scallop/.test(tags+' '+text);
+    if(pref.includes('meat'))return dietClass(r)==='nonveg';
+    return tags.includes(pref)||text.includes(pref);
+   });
+  });
   const ranked=pool.sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
-  if(ranked.length<c.count)throw new Error('Your CC collection has '+ranked.length+' suitable '+(cuisine?cuisine+' ':'')+courseLabel(c.key).toLowerCase()+' recipe(s), but '+c.count+' requested. Try a different course count or broaden the request.');
-  const chosen=ranked.slice(0,c.count);
+  if(ranked.length<count)throw new Error('Your CC collection has only '+ranked.length+' matching '+(cuisine?cuisine+' ':'')+courseName.toLowerCase()+' recipe(s), but '+count+' requested. No other courses have been added and your collection is unchanged.');
+  let chosen=ranked.slice(0,count);
+  if(key==='main'&&wantsBothMainTypes&&count>=2){
+   const veg=ranked.find(r=>dietClass(r)==='veg'),nonveg=ranked.find(r=>dietClass(r)==='nonveg'&&Number(r.id)!==Number(veg?.id));
+   if(!veg||!nonveg)throw new Error('Your CC collection cannot satisfy both the vegetarian and non-vegetarian main-course requirements. The menu has not been changed.');
+   chosen=[veg,nonveg,...ranked.filter(r=>Number(r.id)!==Number(veg.id)&&Number(r.id)!==Number(nonveg.id))].slice(0,count);
+  }
   chosen.forEach(r=>used.add(Number(r.id)));
-  sections.push({course:courseLabel(c.key),dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),dietary_tags:tagList(r),description:plainText(r.description)}))});
+  sections.push({course:courseName,dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),dietary_tags:tagList(r),description:plainText(r.description)}))});
  }
  const name=dialog.querySelector('#ccAiMenuName').value.trim()||(cuisine?cuisine.charAt(0).toUpperCase()+cuisine.slice(1)+' ':'')+'Menu';
- return {name,cuisine:cuisine||'',occasion:null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:guests,sections};
+ return {name,cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
 }
 
 function menuMarkup(menu){
@@ -258,7 +285,7 @@ async function generate(isRevision){
  setBusy(true,isRevision?'Updating your menu from your collection…':'Selecting recipes from your CC collection…');
  try{
   if(!recipes.length)await loadRecipes();
-  const result=isRevision?refineMenu(prompt):buildMenu(prompt);
+  const result=isRevision?refineMenu(prompt):await buildMenu(prompt);
   state.menu=result;state.history.push({role:'assistant',content:JSON.stringify(result)});
   renderMenu();dialog.querySelector('#ccAiMenuFollowup').value='';
   dialog.querySelector('#ccAiMenuChat').innerHTML=state.history.filter(x=>x.role==='user').map(x=>'<div class="cc-ai-menu-chat-row user"><strong>You:</strong> '+esc(x.content)+'</div>').join('');
