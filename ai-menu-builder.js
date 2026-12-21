@@ -167,6 +167,8 @@ async function buildMenu(prompt){
  if(!intent||!Array.isArray(intent.courses)||!intent.courses.length)throw new Error('I could not determine the courses you want. Please rephrase your request.');
  if(intent.needs_clarification)throw new Error(intent.clarification_question||'Could you clarify what kind of menu you would like?');
  const cuisine=String(intent.cuisine||'').toLowerCase();
+ const alternateCuisines=intent.allow_cuisine_fallback?(intent.alternate_cuisines||[]).map(x=>String(x).toLowerCase()):[];
+ let usedFallbackCuisine=false;
  const used=new Set(),sections=[];
  const includes=(intent.include_dietary||[]).map(x=>String(x).toLowerCase());
  const excludes=(intent.exclude_dietary||[]).map(x=>String(x).toLowerCase());
@@ -174,8 +176,9 @@ async function buildMenu(prompt){
  const wantsBothMainTypes=/vegetarian/.test(constraints)&&/non.?vegetarian|non.?veg/.test(constraints);
  for(const item of intent.courses){
   const courseName=String(item.course||''),key=normCourse(courseName),count=Math.max(1,Math.min(20,Number(item.count)||1));
-  let pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===key&&!used.has(Number(r.id)));
-  if(cuisine)pool=pool.filter(r=>[r.cuisine,r.country,r.region].some(v=>String(v||'').toLowerCase().includes(cuisine)));
+  const basePool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===key&&!used.has(Number(r.id)));
+  const matchesCuisine=(r,term)=>[r.cuisine,r.country,r.region].some(v=>String(v||'').toLowerCase().includes(term));
+  let pool=cuisine?basePool.filter(r=>matchesCuisine(r,cuisine)):basePool;
   if(includes.length)pool=pool.filter(r=>{
    const tags=tagsOf(r),cls=dietClass(r);
    return includes.every(pref=>{
@@ -194,8 +197,17 @@ async function buildMenu(prompt){
     return tags.includes(pref)||text.includes(pref);
    });
   });
-  const ranked=pool.sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
-  if(ranked.length<count)throw new Error('Your CC collection has only '+ranked.length+' matching '+(cuisine?cuisine+' ':'')+courseName.toLowerCase()+' recipe(s), but '+count+' requested. No other courses have been added and your collection is unchanged.');
+  let ranked=pool.sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
+  if(ranked.length<count&&alternateCuisines.length){
+   const fallbackRanked=alternateCuisines.flatMap(term=>basePool.filter(r=>matchesCuisine(r,term)).filter(r=>{
+    const tags=tagsOf(r),cls=dietClass(r),txt=[r.name,r.description,JSON.stringify(r.ingredients||[])].join(' ').toLowerCase();
+    const dietOk=(!includes.length||includes.every(pref=>pref.includes('vegan')?tags.includes('vegan'):pref.includes('vegetarian')?cls==='veg':pref.includes('pescatarian')?tags.includes('pescatarian'):pref.includes('seafood')?/(fish|shellfish|seafood|pescatarian)/.test(tags):tags.includes(pref)));
+    const exclusionsOk=(!excludes.length||!excludes.some(pref=>pref.includes('shellfish')?/shellfish|prawn|shrimp|crab|lobster|mussel|clam|oyster|scallop/.test(tags+' '+txt):pref.includes('meat')?cls==='nonveg':tags.includes(pref)||txt.includes(pref)));
+    return dietOk&&exclusionsOk;
+   })).filter(r=>!ranked.some(x=>Number(x.id)===Number(r.id)));
+   ranked=[...ranked,...fallbackRanked];\n   if(fallbackRanked.length)usedFallbackCuisine=true;
+  }
+  if(ranked.length<count)throw new Error('Your CC collection does not have enough matching '+(cuisine?cuisine+' ':'')+courseName.toLowerCase()+' recipes, including the permitted alternatives. No other courses have been added and your collection is unchanged.');
   let chosen=ranked.slice(0,count);
   if(key==='main'&&wantsBothMainTypes&&count>=2){
    const veg=ranked.find(r=>dietClass(r)==='veg'),nonveg=ranked.find(r=>dietClass(r)==='nonveg'&&Number(r.id)!==Number(veg?.id));
@@ -206,7 +218,7 @@ async function buildMenu(prompt){
   sections.push({course:courseName,dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),dietary_tags:tagList(r),description:plainText(r.description)}))});
  }
  const name=dialog.querySelector('#ccAiMenuName').value.trim()||(cuisine?cuisine.charAt(0).toUpperCase()+cuisine.slice(1)+' ':'')+'Menu';
- return {name,cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
+ return {name,cuisine:usedFallbackCuisine?'mixed':cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
 }
 
 function menuMarkup(menu){
