@@ -101,6 +101,8 @@ async function generate(isRevision){
   if(!session?.access_token)throw new Error('Your session has expired. Please sign in again.');
   const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{
     prompt,
+    mode:isRevision?'refine':'build',
+    original_prompt:state.prompt,
     current_menu:state.menu,
     history:state.history.slice(-8),
     recipes:recipes.map(r=>({id:r.id,name:r.name,cuisine:r.cuisine,course:r.course,recipe_type:r.recipe_type,description:r.description,servings:r.servings,diet:r.diet,dietary_tags:r.dietary_tags,occasion:r.occasion})),
