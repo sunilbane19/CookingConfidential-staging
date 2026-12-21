@@ -20,7 +20,7 @@ function addStyles(){
  .cc-ai-menu-controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:12px 0 18px}
  .cc-ai-menu-controls button{min-height:40px}
  .cc-ai-menu-result{border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;background:#fff}
- .cc-ai-menu-course{font:700 12px Arial;letter-spacing:1px;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+ .cc-ai-menu-course{font:700 12px Arial;letter-spacing:1px;text-transform:uppercase;color:var(--accent);margin:0 0 10px;text-align:center}
  .cc-ai-menu-dish{padding:11px 0;border-top:1px solid #eee8df}
  .cc-ai-menu-dish:first-of-type{border-top:0}
  .cc-ai-menu-dish strong{font:600 16px Georgia,serif}
@@ -70,7 +70,7 @@ function renderDialog(){
 }
 
 function menuMarkup(menu){
- return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong><span class="cc-ai-menu-source ${d.source==='ai'?'ai':''}">${d.source==='ai'?'AI suggestion':'From your collection'}</span>${d.description?'<p>'+esc(d.description)+'</p>':''}${d.source==='ai'?'<p class="cc-ai-menu-hint">A full recipe will be added to your collection when you save this menu.</p>':''}</div>`).join('')}</section>`).join('');
+ return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong><span class="cc-ai-menu-source ${d.source==='ai'?'ai':''}">${d.source==='ai'?'AI suggestion':'From your collection'}</span>${d.description?'<p>'+esc(d.description)+'</p>':''}${d.source==='ai'?'<p class="cc-ai-menu-hint">When saved, CC creates a private recipe entry for this suggestion and links it to the menu. You can then open it to review or complete its ingredients and method.</p>':''}</div>`).join('')}</section>`).join('');
 }
 function renderMenu(){
  const out=dialog.querySelector('#ccAiMenuOutput');if(!out||!state.menu)return;
