@@ -6,6 +6,42 @@ const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status
 const clean=(v:unknown)=>String(v??"").replace(/<\/?[a-z][^>]*>/gi," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().slice(0,500);
 const allowedCourses=new Set(["Starter","Main","Side","Dessert","Soup","Salad","Bread","Snack","Breakfast","Brunch"]);
 const STOP=new Set(["with","from","that","this","have","would","like","menu","build","make","serve","some","dish","dishes","course","prefer","please","and","the","for","one","two","three","four","guests","guest","people","person","vegetarian","non","veg"]);
+function fallbackInterpret(prompt:string){
+ const p=prompt.toLowerCase();
+ const nums:any={one:1,a:1,an:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+ const n=(s:string)=>/^\d+$/.test(s)?Number(s):nums[s]||null;
+ const cuisines=["Spanish","Greek","Indian","Italian","French","Mexican","Thai","Chinese","Japanese","Korean","Vietnamese","Turkish","Moroccan","Lebanese","Mediterranean","British","American","Sri Lankan","Goan","Portuguese"];
+ const cuisine=cuisines.find(x=>p.includes(x.toLowerCase()))||null;
+ const altMatch=p.match(/(?:add|include|use|try|fall back to)\s+(?:some\s+)?(spanish|greek|indian|italian|french|mexican|thai|chinese|japanese|korean|vietnamese|turkish|moroccan|lebanese|mediterranean|british|american|sri lankan|goan|portuguese)\s+(?:recipes?\s+)?(?:if|when)|(?:if|when)[^.!?]{0,100}?(?:not enough|insufficient|don't have enough)[^.!?]{0,60}?(?:add|use|include)?\s*(spanish|greek|indian|italian|french|mexican|thai|chinese|japanese|korean|vietnamese|turkish|moroccan|lebanese|mediterranean|british|american|sri lankan|goan|portuguese)/i);
+ const alt=(altMatch?.[1]||altMatch?.[2]||"").toLowerCase();
+ const altCuisine=cuisines.find(x=>x.toLowerCase()===alt);
+ const alternates=altCuisine&&altCuisine!==cuisine?[altCuisine]:[];
+ const aliases:any={Starter:/\b(starters?|appetizers?|appetisers?|tapas)\b/i,Main:/\b(mains?|main courses?|entrees?)\b/i,Dessert:/\b(desserts?|sweets?|puddings?)\b/i,Side:/\b(sides?|accompaniments?)\b/i,Soup:/\b(soups?)\b/i,Salad:/\b(salads?)\b/i,Bread:/\b(bread)\b/i,Snack:/\b(snacks?)\b/i,Breakfast:/\b(breakfast)\b/i,Brunch:/\b(brunch)\b/i};
+ const only=/\b(?:only|just)\s+(?:the\s+)?(?:starters?|appetizers?|appetisers?|tapas|mains?|main courses?|entrees?|desserts?|sweets?|puddings?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\b|\b(?:starters?|appetizers?|appetisers?|tapas|mains?|main courses?|entrees?|desserts?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\s+only\b/i.test(p);
+ const courses:any[]=[];
+ if(only){
+  const key=Object.keys(aliases).find(k=>aliases[k].test(p.replace(/\b(?:only|just)\b/i,"")))||"Starter";
+  const match=p.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:different\s+)?(?:starters?|appetizers?|appetisers?|tapas|mains?|main courses?|entrees?|desserts?|soups?|salads?|sides?|dishes|snacks?)\b/i);
+  courses.push({course:key,count:n(match?.[1]||"")||(key==="Starter"&&/\btapas\b/i.test(p)?3:1)});
+ }else{
+  for(const [course,re] of Object.entries(aliases)){
+   const m=p.match(new RegExp("(\\\\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\\\\s*"+re.source.slice(2,-2),"i"));
+   if(m)courses.push({course,count:n(m[1]||"")||1});
+  }
+ }
+ if(!courses.length){
+  if(/\b(?:dinner|supper)\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
+  else if(/\blunch\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1});
+  else if(cuisine&&/\bmenu\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
+  else return null;
+ }
+ const include:string[]=[],exclude:string[]=[],constraints:string[]=[];
+ if(/\bvegan\b/.test(p))include.push("vegan");else if(/\bvegetarian\b|\bveg\b/.test(p))include.push("vegetarian");
+ const no=p.match(/\bno\s+(fish|seafood|shellfish|meat|dairy|gluten|nuts?)\b/i);if(no)exclude.push(no[1].toLowerCase());
+ if(/\bnon.?veg(?:etarian)?\b/.test(p)&&/\bvegetarian\b|\bveg\b/.test(p))constraints.push("Include both vegetarian and non-vegetarian choices where the requested course count allows.");
+ const guest=p.match(/\b(?:for|serves?)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b(\d+)\s+guests?\b/i);
+ return {cuisine,alternate_cuisines:alternates,allow_cuisine_fallback:alternates.length>0,courses,include_dietary:include,exclude_dietary:exclude,guest_count:n(guest?.[1]||guest?.[2]||""),occasion:null,only_courses:only,constraints,needs_clarification:false,clarification_question:null};
+}
 function selectCandidates(recipes:any[],prompt:string,context:any){
  const terms=(prompt.toLowerCase().match(/[a-z]{3,}/g)||[]).filter(t=>!STOP.has(t));
  const ranked=recipes.map(r=>{
@@ -29,14 +65,14 @@ Deno.serve(async(req:Request)=>{
  const {data:{user},error:userError}=await supabase.auth.getUser();
  if(userError||!user)return reply({error:"Your session has expired. Please sign in again.",code:"SESSION_EXPIRED"},401);
  const apiKey=Deno.env.get("OPENROUTER_API_KEY");
- if(!apiKey)return reply({error:"Menu Builder AI is not configured. Add OPENROUTER_API_KEY to the Supabase Edge Function secrets.",code:"AI_NOT_CONFIGURED"},503);
+ if(!apiKey&&body?.mode!=="interpret")return reply({error:"Menu Builder AI is not configured. Add OPENROUTER_API_KEY to the Supabase Edge Function secrets.",code:"AI_NOT_CONFIGURED"},503);
  let body:any;try{body=await req.json()}catch{return reply({error:"Invalid request body.",code:"INVALID_BODY"},400)}
  const prompt=clean(body?.prompt);
  if(!prompt)return reply({error:"Please describe the menu you want.",code:"PROMPT_REQUIRED"},400);
 
  if(body?.mode==="interpret"){
   const apiKey=Deno.env.get("OPENROUTER_API_KEY");
-  if(!apiKey)return reply({error:"Menu interpretation is not configured. Add OPENROUTER_API_KEY to Supabase secrets.",code:"AI_NOT_CONFIGURED"},503);
+
   const system=`You interpret natural-language requests for a private recipe-library menu builder. Do not select or invent dishes. Convert the user's request into strict JSON only:
   {"cuisine":string|null,"alternate_cuisines":string[],"allow_cuisine_fallback":boolean,"courses":[{"course":"Starter|Main|Side|Dessert|Soup|Salad|Bread|Snack|Breakfast|Brunch","count":integer}],"include_dietary":string[],"exclude_dietary":string[],"guest_count":integer|null,"occasion":string|null,"only_courses":boolean,"constraints":string[],"needs_clarification":boolean,"clarification_question":string|null}
   Rules:
@@ -57,6 +93,7 @@ Deno.serve(async(req:Request)=>{
    let response:Response|null=null,raw="",lastError="",usedIntentModel="";
    const intentModels=["google/gemma-4-31b-it:free","google/gemma-4-26b-a4b-it:free","nvidia/nemotron-3.5-lightning:free"];
    for(const model of intentModels){
+    if(!apiKey){lastError="OPENROUTER_API_KEY is not configured";break;}
     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5200);
     try{
      const attemptResponse=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging - Request Interpreter"},body:JSON.stringify({model,temperature:0.1,max_tokens:900,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:prompt}]})});
@@ -66,15 +103,20 @@ Deno.serve(async(req:Request)=>{
     }catch(attemptError){lastError=String(attemptError);}
     finally{clearTimeout(timer);}
    }
-   if(!response?.ok){console.error("Menu intent interpretation failed after retry",lastError);return reply({error:"The language model did not respond in time or the free model service was unavailable. Please try again; your recipe collection has not been changed.",code:"INTERPRETATION_FAILED",retryable:true},502);}
+   if(!response?.ok){
+    console.warn("OpenRouter intent interpretation unavailable; using deterministic parser",lastError);
+    const fallback=fallbackInterpret(prompt);
+    if(!fallback)return reply({error:"I couldn't confidently interpret that request while the language service is unavailable. Please specify the courses you want, for example '3 Spanish starters only'.",code:"INTERPRETATION_FAILED",retryable:true},503);
+    return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"OpenRouter unavailable"}},200);
+   }
    const data=JSON.parse(raw);const content=data?.choices?.[0]?.message?.content;
-   if(!content)return reply({error:"The language model returned no interpretation. Please rephrase your request.",code:"EMPTY_INTERPRETATION",retryable:true},502);
+   if(!content){const fallback=fallbackInterpret(prompt);if(fallback)return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"Empty model response"}},200);return reply({error:"The language model returned no interpretation. Please rephrase your request.",code:"EMPTY_INTERPRETATION",retryable:true},502);}
    const intent=JSON.parse(content);
    if(!Array.isArray(intent.courses)||intent.courses.length>8)return reply({error:"The request interpretation was incomplete. Please rephrase it.",code:"INVALID_INTENT",retryable:true},502);
    const normalized=intent.courses.map((x:any)=>({course:allowedCourses.has(clean(x.course))?clean(x.course):null,count:Math.max(1,Math.min(20,Number(x.count)||1))}));
    if(normalized.some((x:any)=>!x.course))return reply({error:"I couldn't identify the requested courses. Please rephrase your request.",code:"INVALID_COURSE",retryable:true},502);
    return reply({intent:{...intent,courses:normalized, cuisine:clean(intent.cuisine)||null,alternate_cuisines:Array.isArray(intent.alternate_cuisines)?intent.alternate_cuisines.map(clean):[],allow_cuisine_fallback:intent.allow_cuisine_fallback===true, include_dietary:Array.isArray(intent.include_dietary)?intent.include_dietary.map(clean):[],exclude_dietary:Array.isArray(intent.exclude_dietary)?intent.exclude_dietary.map(clean):[],guest_count:Number(intent.guest_count)||null,constraints:Array.isArray(intent.constraints)?intent.constraints.map(clean):[]},diagnostics:{mode:"intent_interpretation",model:data?.model||usedIntentModel}},200);
-  }catch(error){console.error("Menu intent interpretation exception",String(error));return reply({error:"The language model could not interpret that request. Please try again.",code:"INTERPRETATION_FAILED",retryable:true},502);}
+  }catch(error){console.error("Menu intent interpretation exception",String(error));const fallback=fallbackInterpret(prompt);if(fallback)return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"Model response could not be parsed"}},200);return reply({error:"I could not interpret that request. Please specify the courses you want.",code:"INTERPRETATION_FAILED",retryable:true},503);}
  }
  const recipes=Array.isArray(body?.recipes)?body.recipes.slice(0,1000):[];
  const safeRecipes=recipes.map((r:any)=>({id:Number(r.id),name:clean(r.name),cuisine:clean(r.cuisine),course:clean(r.course),recipe_type:clean(r.recipe_type),description:clean(r.description),servings:clean(r.servings),diet:Array.isArray(r.diet)?r.diet.slice(0,8):[],dietary_tags:Array.isArray(r.dietary_tags)?r.dietary_tags.slice(0,8):[],occasion:clean(r.occasion)})).filter((r:any)=>Number.isInteger(r.id)&&r.id>0&&r.name);
