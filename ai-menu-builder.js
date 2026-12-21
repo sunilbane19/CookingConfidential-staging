@@ -142,23 +142,44 @@ function chooseDishes(course, count, prompt, cuisine, used, dietNeeds=[]){
  }
  return selected.slice(0,count);
 }
+function inferMenuRequest(prompt){
+ const p=String(prompt||'').toLowerCase();
+ let courses=requestedCourses(p);
+ const cuisine=detectCuisine(p);
+ const guestMatch=p.match(/\b(?:for|serves?|serving)\s+(\d{1,2})\s*(?:guests?|people|persons?)?\b/)||p.match(/\b(\d{1,2})\s*(?:guests?|people|persons?)\b/);
+ const guests=guestMatch?Number(guestMatch[1]):Number(dialog.querySelector('#ccAiMenuGuests').value)||null;
+ if(!courses.length){
+  if(/\btapas\b/.test(p))courses=[{key:'starter',count:1}];
+  else if(/\b(?:dinner|supper|evening meal)\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1},{key:'dessert',count:1}];
+  else if(/\b(?:lunch|midday meal)\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1}];
+  else if(/\b(?:breakfast)\b/.test(p))courses=[{key:'breakfast',count:1}];
+  else if(/\b(?:brunch)\b/.test(p))courses=[{key:'brunch',count:1}];
+  else if(cuisine&&/\bmenu\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1},{key:'dessert',count:1}];
+ }
+ if(!courses.length)throw new Error('I understand the cuisine or occasion, but need a little more detail. Try “Spanish tapas”, “Italian dinner”, “Greek vegetarian lunch”, or specify course quantities.');
+ return {courses,cuisine,guests,vegetarian:/\b(?:vegetarian|veggie|meat.?free)\b/.test(p)&&! /\bnon.?vegetarian|non.?veg\b/.test(p),nonVegetarian:/\bnon.?vegetarian|non.?veg\b/.test(p)};
+}
 function buildMenu(prompt){
- const courses=requestedCourses(prompt);
- if(!courses.length)throw new Error('Please specify course quantities, for example: 1 starter, 2 mains and 1 dessert.');
- const cuisine=detectCuisine(prompt);
+ const request=inferMenuRequest(prompt);
+ const {courses,cuisine,guests}=request;
  const used=new Set(),sections=[];
  for(const c of courses){
-  let dietNeeds=[];
-  if(c.key==='main'&&c.count>=2&&/vegetarian/i.test(prompt)&&/non.?vegetarian|non.?veg/i.test(prompt))dietNeeds=['veg','nonveg'];
-  const chosen=chooseDishes(c.key,c.count,prompt,cuisine,used,dietNeeds);
-  if(chosen.length<c.count){
-   const missing=c.count-chosen.length;
-   throw new Error('Your CC collection has '+chosen.length+' suitable '+courseLabel(c.key).toLowerCase()+(chosen.length===1?'':'s')+' recipe(s), but '+c.count+' requested. '+missing+' more needed. No AI recipes have been added. Try changing the course or preference.');
+  let pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===c.key&&!used.has(Number(r.id)));
+  if(cuisine){
+   const matching=pool.filter(r=>[r.cuisine,r.country,r.region].some(v=>String(v||'').toLowerCase().includes(cuisine)));
+   if(matching.length)pool=matching;
+   else throw new Error('I could not find a '+cuisine+' '+courseLabel(c.key).toLowerCase()+' in your CC collection. No recipes have been invented or added.');
   }
+  if(request.vegetarian)pool=pool.filter(r=>dietClass(r)==='veg');
+  if(request.nonVegetarian)pool=pool.filter(r=>dietClass(r)==='nonveg');
+  const ranked=pool.sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
+  if(ranked.length<c.count)throw new Error('Your CC collection has '+ranked.length+' suitable '+(cuisine?cuisine+' ':'')+courseLabel(c.key).toLowerCase()+' recipe(s), but '+c.count+' requested. Try a different course count or broaden the request.');
+  const chosen=ranked.slice(0,c.count);
   chosen.forEach(r=>used.add(Number(r.id)));
   sections.push({course:courseLabel(c.key),dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),dietary_tags:tagList(r),description:plainText(r.description)}))});
  }
- return {name:(cuisine?cuisine+' ':'')+'Menu',cuisine:cuisine||'',occasion:null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
+ const name=dialog.querySelector('#ccAiMenuName').value.trim()||(cuisine?cuisine.charAt(0).toUpperCase()+cuisine.slice(1)+' ':'')+'Menu';
+ return {name,cuisine:cuisine||'',occasion:null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:guests,sections};
 }
 
 function menuMarkup(menu){
