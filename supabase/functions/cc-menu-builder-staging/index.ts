@@ -54,16 +54,16 @@ Deno.serve(async(req:Request)=>{
   - Never output recipe names, recipe IDs, ingredients or methods. The app will select recipes from its own library.
   - Return valid JSON only, no markdown.`;
   try{
-   let response:Response|null=null,raw="",lastError="";
-   for(let attempt=1;attempt<=2;attempt++){
-    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
+   let response:Response|null=null,raw="",lastError="",usedIntentModel="";
+   const intentModels=["google/gemma-4-31b-it:free","google/gemma-4-26b-a4b-it:free","nvidia/nemotron-3.5-lightning:free"];
+   for(const model of intentModels){
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5200);
     try{
-     response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging - Request Interpreter"},body:JSON.stringify({model:"openrouter/free",temperature:0.1,max_tokens:1200,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:prompt}]})});
-     raw=await response.text();
-     if(response.ok)break;
-     lastError="HTTP "+response.status+": "+raw.slice(0,300);
-     if(attempt===2)break;
-    }catch(attemptError){lastError=String(attemptError);if(attempt===2)break;}
+     const attemptResponse=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging - Request Interpreter"},body:JSON.stringify({model,temperature:0.1,max_tokens:900,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:prompt}]})});
+     const attemptRaw=await attemptResponse.text();
+     if(attemptResponse.ok){response=attemptResponse;raw=attemptRaw;usedIntentModel=model;break;}
+     lastError="HTTP "+attemptResponse.status+": "+attemptRaw.slice(0,240);
+    }catch(attemptError){lastError=String(attemptError);}
     finally{clearTimeout(timer);}
    }
    if(!response?.ok){console.error("Menu intent interpretation failed after retry",lastError);return reply({error:"The language model did not respond in time or the free model service was unavailable. Please try again; your recipe collection has not been changed.",code:"INTERPRETATION_FAILED",retryable:true},502);}
@@ -73,7 +73,7 @@ Deno.serve(async(req:Request)=>{
    if(!Array.isArray(intent.courses)||intent.courses.length>8)return reply({error:"The request interpretation was incomplete. Please rephrase it.",code:"INVALID_INTENT",retryable:true},502);
    const normalized=intent.courses.map((x:any)=>({course:allowedCourses.has(clean(x.course))?clean(x.course):null,count:Math.max(1,Math.min(20,Number(x.count)||1))}));
    if(normalized.some((x:any)=>!x.course))return reply({error:"I couldn't identify the requested courses. Please rephrase your request.",code:"INVALID_COURSE",retryable:true},502);
-   return reply({intent:{...intent,courses:normalized, cuisine:clean(intent.cuisine)||null,alternate_cuisines:Array.isArray(intent.alternate_cuisines)?intent.alternate_cuisines.map(clean):[],allow_cuisine_fallback:intent.allow_cuisine_fallback===true, include_dietary:Array.isArray(intent.include_dietary)?intent.include_dietary.map(clean):[],exclude_dietary:Array.isArray(intent.exclude_dietary)?intent.exclude_dietary.map(clean):[],guest_count:Number(intent.guest_count)||null,constraints:Array.isArray(intent.constraints)?intent.constraints.map(clean):[]},diagnostics:{mode:"intent_interpretation",model:data?.model||"openrouter/free"}},200);
+   return reply({intent:{...intent,courses:normalized, cuisine:clean(intent.cuisine)||null,alternate_cuisines:Array.isArray(intent.alternate_cuisines)?intent.alternate_cuisines.map(clean):[],allow_cuisine_fallback:intent.allow_cuisine_fallback===true, include_dietary:Array.isArray(intent.include_dietary)?intent.include_dietary.map(clean):[],exclude_dietary:Array.isArray(intent.exclude_dietary)?intent.exclude_dietary.map(clean):[],guest_count:Number(intent.guest_count)||null,constraints:Array.isArray(intent.constraints)?intent.constraints.map(clean):[]},diagnostics:{mode:"intent_interpretation",model:data?.model||usedIntentModel}},200);
   }catch(error){console.error("Menu intent interpretation exception",String(error));return reply({error:"The language model could not interpret that request. Please try again.",code:"INTERPRETATION_FAILED",retryable:true},502);}
  }
  const recipes=Array.isArray(body?.recipes)?body.recipes.slice(0,1000):[];
