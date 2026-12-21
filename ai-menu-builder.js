@@ -269,7 +269,7 @@ function refineMenu(prompt){
  const requestedCuisine=detectCuisine(prompt);
  const entry=Object.entries(COURSE_ALIASES).find(([key,values])=>values.some(a=>p.includes(a)));
   // Add an exact number of recipes from an explicitly named cuisine to an existing course.
- const addMatch=p.match(/\\badd\\s+(\\d+|one|two|three|four|five|six)\\s+more\\s+(?:([a-z -]+?)\\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\\b/i);
+ const addMatch=p.match(/\badd\s+(\d+|one|two|three|four|five|six)\s+more\s+(?:([a-z -]+?)\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\b/i);
  if(addMatch){
   const words={one:1,two:2,three:3,four:4,five:5,six:6};
   const addCount=Number(addMatch[1])||words[addMatch[1].toLowerCase()]||0;
