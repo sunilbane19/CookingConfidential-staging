@@ -146,18 +146,18 @@ function inferMenuRequest(prompt){
  const p=String(prompt||'').toLowerCase();
  let courses=requestedCourses(p);
  const cuisine=detectCuisine(p);
- const guestMatch=p.match(/\\b(?:for|serves?|serving)\\s+(\\d{1,2})\\s*(?:guests?|people|persons?)?\\b/)||p.match(/\\b(\\d{1,2})\\s*(?:guests?|people|persons?)\\b/);
+ const guestMatch=p.match(/\b(?:for|serves?|serving)\s+(\d{1,2})\s*(?:guests?|people|persons?)?\b/)||p.match(/\b(\d{1,2})\s*(?:guests?|people|persons?)\b/);
  const guests=guestMatch?Number(guestMatch[1]):Number(dialog.querySelector('#ccAiMenuGuests').value)||null;
  if(!courses.length){
-  if(/\\btapas\\b/.test(p))courses=[{key:'starter',count:1}];
-  else if(/\\b(?:dinner|supper|evening meal)\\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1},{key:'dessert',count:1}];
-  else if(/\\b(?:lunch|midday meal)\\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1}];
-  else if(/\\b(?:breakfast)\\b/.test(p))courses=[{key:'breakfast',count:1}];
-  else if(/\\b(?:brunch)\\b/.test(p))courses=[{key:'brunch',count:1}];
-  else if(cuisine&&/\\bmenu\\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1},{key:'dessert',count:1}];
+  if(/\btapas\b/.test(p))courses=[{key:'starter',count:1}];
+  else if(/\b(?:dinner|supper|evening meal)\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1},{key:'dessert',count:1}];
+  else if(/\b(?:lunch|midday meal)\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1}];
+  else if(/\b(?:breakfast)\b/.test(p))courses=[{key:'breakfast',count:1}];
+  else if(/\b(?:brunch)\b/.test(p))courses=[{key:'brunch',count:1}];
+  else if(cuisine&&/\bmenu\b/.test(p))courses=[{key:'starter',count:1},{key:'main',count:1},{key:'dessert',count:1}];
  }
  if(!courses.length)throw new Error('I understand the cuisine or occasion, but need a little more detail. Try “Spanish tapas”, “Italian dinner”, “Greek vegetarian lunch”, or specify course quantities.');
- return {courses,cuisine,guests,vegetarian:/\\b(?:vegetarian|veggie|meat.?free)\\b/.test(p)&&! /\\bnon.?vegetarian|non.?veg\\b/.test(p),nonVegetarian:/\\bnon.?vegetarian|non.?veg\\b/.test(p)};
+ return {courses,cuisine,guests,vegetarian:/\b(?:vegetarian|veggie|meat.?free)\b/.test(p)&&! /\bnon.?vegetarian|non.?veg\b/.test(p),nonVegetarian:/\bnon.?vegetarian|non.?veg\b/.test(p)};
 }
 function buildMenu(prompt){
  const request=inferMenuRequest(prompt);
