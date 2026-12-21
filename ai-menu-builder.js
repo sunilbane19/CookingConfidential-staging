@@ -205,7 +205,8 @@ async function buildMenu(prompt){
     const exclusionsOk=(!excludes.length||!excludes.some(pref=>pref.includes('shellfish')?/shellfish|prawn|shrimp|crab|lobster|mussel|clam|oyster|scallop/.test(tags+' '+txt):pref.includes('meat')?cls==='nonveg':tags.includes(pref)||txt.includes(pref)));
     return dietOk&&exclusionsOk;
    })).filter(r=>!ranked.some(x=>Number(x.id)===Number(r.id)));
-   ranked=[...ranked,...fallbackRanked];\n   if(fallbackRanked.length)usedFallbackCuisine=true;
+   ranked=[...ranked,...fallbackRanked];
+   if(fallbackRanked.length)usedFallbackCuisine=true;
   }
   if(ranked.length<count)throw new Error('Your CC collection does not have enough matching '+(cuisine?cuisine+' ':'')+courseName.toLowerCase()+' recipes, including the permitted alternatives. No other courses have been added and your collection is unchanged.');
   let chosen=ranked.slice(0,count);
