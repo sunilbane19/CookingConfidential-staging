@@ -25,7 +25,7 @@ function addStyles(){
  .cc-ai-menu-dish:first-of-type{border-top:0}
  .cc-ai-menu-dish strong{font:600 16px Georgia,serif}
  .cc-ai-menu-tags{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 2px}
- .cc-ai-menu-source{display:inline-block;font:10px Arial;letter-spacing:.5px;text-transform:uppercase;padding:4px 7px;border-radius:20px;margin-left:7px;background:#f2eee7;color:#655b50}
+ .cc-ai-menu-diet-tag{display:inline-block;font:10px Arial;letter-spacing:.5px;text-transform:uppercase;padding:4px 7px;border-radius:20px;margin:0 5px 4px 0;background:#f2eee7;color:#655b50}
  .cc-ai-menu-dish p{margin:5px 0;color:#6d655d;font:13px/1.45 Arial}
  .cc-ai-menu-chat{display:grid;gap:8px;margin-top:14px}
  .cc-ai-menu-chat-row{padding:9px 11px;border-radius:9px;background:#f6f2eb;font:13px/1.45 Arial}
@@ -40,7 +40,7 @@ function renderDialog(){
  dialog=document.querySelector('#ccAiMenuDialog');
  if(!dialog){dialog=document.createElement('dialog');dialog.id='ccAiMenuDialog';document.body.appendChild(dialog)}
  dialog.innerHTML=`<div class="cc-ai-menu-shell">
-  <div class="cc-ai-menu-head"><div><p class="eyebrow">COOKING CONFIDENTIAL · MENU BUILDER</p><h2>Build a menu</h2><p class="small-note">Build a menu using recipes from your CC collection. No AI-generated or invented recipes are added.</p></div><button class="cc-ai-menu-close" type="button" aria-label="Close">×</button></div>
+  <div class="cc-ai-menu-head"><div><p class="eyebrow">COOKING CONFIDENTIAL · MENU BUILDER</p><h2>Build a menu</h2><p class="small-note"></p></div><button class="cc-ai-menu-close" type="button" aria-label="Close">×</button></div>
   <label for="ccAiMenuPrompt"><strong>What would you like to serve?</strong></label>
   <textarea id="ccAiMenuPrompt" class="cc-ai-menu-prompt" placeholder="e.g. 1 starter, 2 mains (one vegetarian and one non-vegetarian), and 1 dessert. Indian cuisine."></textarea>
   <div class="cc-ai-menu-meta">
@@ -161,7 +161,7 @@ function inferMenuRequest(prompt){
 }
 async function buildMenu(prompt){
  const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'interpret',prompt}});
- if(error)throw new Error(data?.error||error.message||'Could not interpret your menu request.');
+ if(error)throw new Error(data?.error||error.context?.error||error.message||'The menu interpreter is temporarily unavailable. Please try again.');
  if(data?.error)throw new Error(data.error);
  const intent=data?.intent;
  if(!intent||!Array.isArray(intent.courses)||!intent.courses.length)throw new Error('I could not determine the courses you want. Please rephrase your request.');
@@ -223,7 +223,7 @@ async function buildMenu(prompt){
 }
 
 function menuMarkup(menu){
- return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong>${(d.dietary_tags||[]).length?`<div class="cc-ai-menu-tags">${d.dietary_tags.map(tag=>`<span class="cc-ai-menu-source">${esc(tag)}</span>`).join('')}</div>`:''}${d.description?'<p>'+esc(plainText(d.description))+'</p>':''}</div>`).join('')}</section>`).join('');
+ return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong>${(d.dietary_tags||[]).length?`<div class="cc-ai-menu-tags">${d.dietary_tags.map(tag=>`<span class="cc-ai-menu-diet-tag">${esc(tag)}</span>`).join('')}</div>`:''}${d.description?'<p>'+esc(plainText(d.description))+'</p>':''}</div>`).join('')}</section>`).join('');
 }
 function renderMenu(){
  const out=dialog.querySelector('#ccAiMenuOutput');if(!out||!state.menu)return;
