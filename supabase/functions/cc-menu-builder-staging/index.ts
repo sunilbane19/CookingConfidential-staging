@@ -33,6 +33,40 @@ Deno.serve(async(req:Request)=>{
  let body:any;try{body=await req.json()}catch{return reply({error:"Invalid request body.",code:"INVALID_BODY"},400)}
  const prompt=clean(body?.prompt);
  if(!prompt)return reply({error:"Please describe the menu you want.",code:"PROMPT_REQUIRED"},400);
+
+ if(body?.mode==="interpret"){
+  const apiKey=Deno.env.get("OPENROUTER_API_KEY");
+  if(!apiKey)return reply({error:"Menu interpretation is not configured. Add OPENROUTER_API_KEY to Supabase secrets.",code:"AI_NOT_CONFIGURED"},503);
+  const system=`You interpret natural-language requests for a private recipe-library menu builder. Do not select or invent dishes. Convert the user's request into strict JSON only:
+  {"cuisine":string|null,"courses":[{"course":"Starter|Main|Side|Dessert|Soup|Salad|Bread|Snack|Breakfast|Brunch","count":integer}],"include_dietary":string[],"exclude_dietary":string[],"guest_count":integer|null,"occasion":string|null,"only_courses":boolean,"constraints":string[],"needs_clarification":boolean,"clarification_question":string|null}
+  Rules:
+  - Understand ordinary conversational English, synonyms, spelling variations and implied meal types.
+  - "starters only", "only starters", "no mains or dessert" means courses contains Starter only and only_courses=true. Never add default courses when the user says only.
+  - "Spanish tapas" means Spanish cuisine and a tapas/starter-style request. If no count is given, choose a modest default of 3 starter dishes.
+  - "Italian dinner" defaults to 1 Starter, 1 Main and 1 Dessert. "Lunch" defaults to 1 Starter and 1 Main. "Breakfast" and "brunch" use their named course only.
+  - If the user specifies quantities, preserve them exactly. Do not add courses.
+  - Interpret dietary language precisely. "vegetarian" includes vegetarian and vegan; "vegan" is stricter; "no shellfish" belongs in exclude_dietary. "mostly vegetarian" should be represented as include_dietary ["vegetarian"] plus a constraint "prefer vegetarian; a minority of other dishes is acceptable".
+  - "one vegetarian and one non-vegetarian main" means Main count 2 and include both dietary classes in constraints.
+  - Extract guest count from "for six", "serves six", etc.
+  - Cuisine is one concise cuisine label. Do not infer cuisine from a dish name.
+  - If the request lacks enough information to form a menu, set needs_clarification=true and ask one concise question.
+  - Never output recipe names, recipe IDs, ingredients or methods. The app will select recipes from its own library.
+  - Return valid JSON only, no markdown.`;
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),18000);
+  try{
+   const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:controller.signal,headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","HTTP-Referer":"https://sunilbane19.github.io/CookingConfidential-staging/","X-Title":"Cooking Confidential Staging - Request Interpreter"},body:JSON.stringify({model:"openrouter/free",temperature:0.1,max_tokens:1200,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:prompt}]})});
+   const raw=await response.text();
+   if(!response.ok){console.error("Menu intent interpretation failed",{status:response.status,body:raw.slice(0,500)});return reply({error:"I couldn't interpret that request just now. Please try again.",code:"INTERPRETATION_FAILED",retryable:true},502);}
+   const data=JSON.parse(raw);const content=data?.choices?.[0]?.message?.content;
+   if(!content)return reply({error:"The language model returned no interpretation. Please rephrase your request.",code:"EMPTY_INTERPRETATION",retryable:true},502);
+   const intent=JSON.parse(content);
+   if(!Array.isArray(intent.courses)||intent.courses.length>8)return reply({error:"The request interpretation was incomplete. Please rephrase it.",code:"INVALID_INTENT",retryable:true},502);
+   const normalized=intent.courses.map((x:any)=>({course:allowedCourses.has(clean(x.course))?clean(x.course):null,count:Math.max(1,Math.min(20,Number(x.count)||1))}));
+   if(normalized.some((x:any)=>!x.course))return reply({error:"I couldn't identify the requested courses. Please rephrase your request.",code:"INVALID_COURSE",retryable:true},502);
+   return reply({intent:{...intent,courses:normalized, cuisine:clean(intent.cuisine)||null, include_dietary:Array.isArray(intent.include_dietary)?intent.include_dietary.map(clean):[],exclude_dietary:Array.isArray(intent.exclude_dietary)?intent.exclude_dietary.map(clean):[],guest_count:Number(intent.guest_count)||null,constraints:Array.isArray(intent.constraints)?intent.constraints.map(clean):[]},diagnostics:{mode:"intent_interpretation",model:data?.model||"openrouter/free"}},200);
+  }catch(error){console.error("Menu intent interpretation exception",String(error));return reply({error:"The language model could not interpret that request. Please try again.",code:"INTERPRETATION_FAILED",retryable:true},502);}
+  finally{clearTimeout(timer);}
+ }
  const recipes=Array.isArray(body?.recipes)?body.recipes.slice(0,1000):[];
  const safeRecipes=recipes.map((r:any)=>({id:Number(r.id),name:clean(r.name),cuisine:clean(r.cuisine),course:clean(r.course),recipe_type:clean(r.recipe_type),description:clean(r.description),servings:clean(r.servings),diet:Array.isArray(r.diet)?r.diet.slice(0,8):[],dietary_tags:Array.isArray(r.dietary_tags)?r.dietary_tags.slice(0,8):[],occasion:clean(r.occasion)})).filter((r:any)=>Number.isInteger(r.id)&&r.id>0&&r.name);
  const context=body?.context||{};
