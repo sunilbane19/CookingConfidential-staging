@@ -24,9 +24,8 @@ function addStyles(){
  .cc-ai-menu-dish{padding:11px 0;border-top:1px solid #eee8df}
  .cc-ai-menu-dish:first-of-type{border-top:0}
  .cc-ai-menu-dish strong{font:600 16px Georgia,serif}
- .cc-ai-menu-dish p{margin:5px 0;color:#6d655d;font:13px/1.45 Arial}
  .cc-ai-menu-source{display:inline-block;font:10px Arial;letter-spacing:.5px;text-transform:uppercase;padding:4px 7px;border-radius:20px;margin-left:7px;background:#f2eee7;color:#655b50}
- .cc-ai-menu-source.ai{background:#f7eadc;color:#94531f}
+ .cc-ai-menu-dish p{margin:5px 0;color:#6d655d;font:13px/1.45 Arial}
  .cc-ai-menu-chat{display:grid;gap:8px;margin-top:14px}
  .cc-ai-menu-chat-row{padding:9px 11px;border-radius:9px;background:#f6f2eb;font:13px/1.45 Arial}
  .cc-ai-menu-chat-row.user{background:#f4e9e3}
@@ -40,9 +39,9 @@ function renderDialog(){
  dialog=document.querySelector('#ccAiMenuDialog');
  if(!dialog){dialog=document.createElement('dialog');dialog.id='ccAiMenuDialog';document.body.appendChild(dialog)}
  dialog.innerHTML=`<div class="cc-ai-menu-shell">
-  <div class="cc-ai-menu-head"><div><p class="eyebrow">COOKING CONFIDENTIAL · MENU BUILDER</p><h2>Build a menu</h2><p class="small-note">Describe the menu you have in mind. CC will look in your recipe collection first and use AI suggestions only to fill gaps.</p></div><button class="cc-ai-menu-close" type="button" aria-label="Close">×</button></div>
+  <div class="cc-ai-menu-head"><div><p class="eyebrow">COOKING CONFIDENTIAL · MENU BUILDER</p><h2>Build a menu</h2><p class="small-note">Build a menu using recipes from your CC collection. No AI-generated or invented recipes are added.</p></div><button class="cc-ai-menu-close" type="button" aria-label="Close">×</button></div>
   <label for="ccAiMenuPrompt"><strong>What would you like to serve?</strong></label>
-  <textarea id="ccAiMenuPrompt" class="cc-ai-menu-prompt" placeholder="e.g. A dinner menu with 1 starter, 2 mains and 1 dessert. Indian cuisine, one vegetarian and one non-vegetarian main. Seasonal ingredients."></textarea>
+  <textarea id="ccAiMenuPrompt" class="cc-ai-menu-prompt" placeholder="e.g. 1 starter, 2 mains (one vegetarian and one non-vegetarian), and 1 dessert. Indian cuisine."></textarea>
   <div class="cc-ai-menu-meta">
    <label>Menu name<input id="ccAiMenuName" placeholder="Suggested after menu is built"></label>
    <label>Date<input id="ccAiMenuDate" type="date"></label>
@@ -52,7 +51,7 @@ function renderDialog(){
   <div id="ccAiMenuOutput"></div>
   <div id="ccAiMenuRefine" hidden>
    <label for="ccAiMenuFollowup"><strong>Refine this menu</strong></label>
-   <textarea id="ccAiMenuFollowup" class="cc-ai-menu-prompt" style="min-height:68px" placeholder="e.g. Replace the starter with something lighter and make the mains less similar."></textarea>
+   <textarea id="ccAiMenuFollowup" class="cc-ai-menu-prompt" style="min-height:68px" placeholder="e.g. Replace the starter with another recipe from my collection."></textarea>
    <div class="cc-ai-menu-controls"><button class="secondary" id="ccAiMenuRevise" type="button">Update menu</button><button class="primary" id="ccAiMenuSave" type="button">Save menu to CC</button></div>
   </div>
   <div id="ccAiMenuChat" class="cc-ai-menu-chat"></div>
@@ -69,8 +68,80 @@ function renderDialog(){
  if(!dialog.open)dialog.showModal();
 }
 
+const COURSE_ALIASES={
+ starter:['starter','starters','appetizer','appetiser'],
+ main:['main','mains','main course','entree','entrée'],
+ dessert:['dessert','desserts','sweet','pudding'],
+ side:['side','sides','accompaniment'],soup:['soup'],salad:['salad'],bread:['bread'],snack:['snack'],breakfast:['breakfast'],brunch:['brunch']
+};
+function normCourse(v){
+ const x=String(v||'').toLowerCase().trim();
+ for(const [key,aliases] of Object.entries(COURSE_ALIASES))if(aliases.includes(x)||aliases.some(a=>x.includes(a)))return key;
+ return x;
+}
+function courseLabel(key){return ({starter:'Starter',main:'Main',dessert:'Dessert',side:'Side',soup:'Soup',salad:'Salad',bread:'Bread',snack:'Snack',breakfast:'Breakfast',brunch:'Brunch'})[key]||key.charAt(0).toUpperCase()+key.slice(1)}
+function tagsOf(r){const vals=[r.diet,r.dietary_tags].flatMap(v=>Array.isArray(v)?v:(v?[v]:[]));return vals.map(x=>String(x).toLowerCase()).join(' ')}
+function dietClass(r){
+ const t=tagsOf(r),s=[r.name,r.description,r.ingredients,r.method].map(x=>Array.isArray(x)?x.join(' '):String(x||'')).join(' ').toLowerCase();
+ if(/non.?veg|pescatarian|fish|shellfish|chicken|beef|pork|lamb|mutton|prawn|shrimp|meat/.test(t+' '+s))return 'nonveg';
+ if(/vegan|vegetarian/.test(t))return 'veg';
+ if(/chicken|beef|pork|lamb|mutton|prawn|shrimp|fish|seafood|bacon|sausage|meat/.test(s))return 'nonveg';
+ return 'unknown';
+}
+function parseCount(prompt,key){
+ const p=prompt.toLowerCase(), aliases=COURSE_ALIASES[key]||[key];
+ for(const a of aliases){
+  const re=new RegExp('(?:^|[^a-z])([0-9]+|one|two|three|four|five|six)\\s+'+a+'\\b','i');
+  const m=p.match(re);if(m)return ({one:1,two:2,three:3,four:4,five:5,six:6}[m[1]]??Number(m[1]));
+ }
+ return 0;
+}
+function requestedCourses(prompt){
+ const keys=Object.keys(COURSE_ALIASES).filter(k=>parseCount(prompt,k)>0);
+ return keys.map(key=>({key,count:parseCount(prompt,key)}));
+}
+function scoreRecipe(r,prompt,cuisine){
+ const text=[r.name,r.cuisine,r.country,r.region,r.course,r.recipe_type,r.description].join(' ').toLowerCase();
+ let score=0;
+ if(cuisine){if(String(r.cuisine||'').toLowerCase().includes(cuisine.toLowerCase())||text.includes(cuisine.toLowerCase()))score+=30;else score-=12;}
+ const terms=(prompt.toLowerCase().match(/[a-z]{4,}/g)||[]).filter(t=>!['menu','with','from','that','this','have','would','like','serve','course','starter','starters','mains','main','dessert','desserts','guests','guest','vegetarian','nonvegetarian','indian','cuisine'].includes(t));
+ for(const term of terms)if(text.includes(term))score+=3;
+ return score;
+}
+function chooseDishes(course, count, prompt, cuisine, used, dietNeeds=[]){
+ const pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===course&&!used.has(Number(r.id)));
+ const selected=[];
+ for(const required of dietNeeds){
+  const ranked=pool.filter(r=>!selected.some(x=>Number(x.id)===Number(r.id))).filter(r=>required==='veg'?dietClass(r)!=='nonveg':required==='nonveg'?dietClass(r)==='nonveg':true).sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
+  if(ranked[0])selected.push(ranked[0]);
+ }
+ while(selected.length<count){
+  const ranked=pool.filter(r=>!selected.some(x=>Number(x.id)===Number(r.id))).sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
+  if(!ranked.length)break;selected.push(ranked[0]);
+ }
+ return selected.slice(0,count);
+}
+function buildMenu(prompt){
+ const courses=requestedCourses(prompt);
+ if(!courses.length)throw new Error('Please specify course quantities, for example: 1 starter, 2 mains and 1 dessert.');
+ const cuisine=(prompt.match(/\\b(indian|italian|thai|chinese|mexican|french|mediterranean|japanese|korean|middle eastern|goan|continental)\\b/i)||[])[0]||'';
+ const used=new Set(),sections=[];
+ for(const c of courses){
+  let dietNeeds=[];
+  if(c.key==='main'&&c.count>=2&&/vegetarian/i.test(prompt)&&/non.?vegetarian|non.?veg/i.test(prompt))dietNeeds=['veg','nonveg'];
+  const chosen=chooseDishes(c.key,c.count,prompt,cuisine,used,dietNeeds);
+  if(chosen.length<c.count){
+   const missing=c.count-chosen.length;
+   throw new Error('Your CC collection has '+chosen.length+' suitable '+courseLabel(c.key).toLowerCase()+(chosen.length===1?'':'s')+' recipe(s), but '+c.count+' requested. '+missing+' more needed. No AI recipes have been added. Try changing the course or preference.');
+  }
+  chosen.forEach(r=>used.add(Number(r.id)));
+  sections.push({course:courseLabel(c.key),dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),description:clean(r.description)||[r.cuisine,r.recipe_type].filter(Boolean).join(' · ')}))});
+ }
+ return {name:(cuisine?cuisine+' ':'')+'Menu',occasion:null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
+}
+
 function menuMarkup(menu){
- return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong><span class="cc-ai-menu-source ${d.source==='ai'?'ai':''}">${d.source==='ai'?'AI suggestion':'From your collection'}</span>${d.description?'<p>'+esc(d.description)+'</p>':''}${d.source==='ai'?'<p class="cc-ai-menu-hint">When saved, CC creates a private recipe entry for this suggestion and links it to the menu. You can then open it to review or complete its ingredients and method.</p>':''}</div>`).join('')}</section>`).join('');
+ return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong><span class="cc-ai-menu-source">From your collection</span>${d.description?'<p>'+esc(d.description)+'</p>':''}</div>`).join('')}</section>`).join('');
 }
 function renderMenu(){
  const out=dialog.querySelector('#ccAiMenuOutput');if(!out||!state.menu)return;
@@ -89,48 +160,37 @@ async function loadRecipes(){
  if(error)throw new Error(error.message);
  recipes=data||[];
 }
+function refineMenu(prompt){
+ const revised=JSON.parse(JSON.stringify(state.menu));
+ const p=prompt.toLowerCase();
+ const target=Object.keys(COURSE_ALIASES).find(k=>COURSE_ALIASES[k].some(a=>new RegExp('\\b'+a+'\\b','i').test(p)));
+ if(!target)throw new Error('Please name the course you want to change, such as starter, main or dessert.');
+ const section=revised.sections.find(s=>normCourse(s.course)===target);
+ if(!section)throw new Error('That course is not present in the current menu.');
+ const currentIds=new Set(revised.sections.flatMap(s=>s.dishes.map(d=>Number(d.recipe_id))));
+ const old=section.dishes[0];
+ const pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===target&&!currentIds.has(Number(r.id)));
+ const cuisine=(state.prompt.match(/\\b(indian|italian|thai|chinese|mexican|french|mediterranean|japanese|korean|middle eastern|goan|continental)\\b/i)||[])[0]||'';
+ const ranked=pool.sort((a,b)=>scoreRecipe(b,prompt+' '+state.prompt,cuisine)-scoreRecipe(a,prompt+' '+state.prompt,cuisine)||String(a.name).localeCompare(String(b.name)));
+ if(!ranked.length)throw new Error('There is no unused '+courseLabel(target).toLowerCase()+' recipe in your CC collection available as a replacement.');
+ section.dishes[0]={name:ranked[0].name,source:'library',recipe_id:Number(ranked[0].id),description:clean(ranked[0].description)||''};
+ revised.notes='All dishes are selected from your Cooking Confidential recipe collection.';
+ return revised;
+}
 async function generate(isRevision){
  const prompt=clean(dialog.querySelector(isRevision?'#ccAiMenuFollowup':'#ccAiMenuPrompt').value);
  if(!prompt)return dialog.querySelector(isRevision?'#ccAiMenuFollowup':'#ccAiMenuPrompt').focus();
  if(!isRevision){state.history=[];state.menu=null;state.prompt=prompt}
  state.history.push({role:'user',content:prompt});
- setBusy(true,isRevision?'Refining your menu…':'Searching your collection and building your menu…');
+ setBusy(true,isRevision?'Updating your menu from your collection…':'Selecting recipes from your CC collection…');
  try{
   if(!recipes.length)await loadRecipes();
-  const {data:{session}}=await supabase.auth.getSession();
-  if(!session?.access_token)throw new Error('Your session has expired. Please sign in again.');
-  const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{
-    prompt,
-    mode:isRevision?'refine':'build',
-    original_prompt:state.prompt,
-    current_menu:state.menu,
-    history:state.history.slice(-8),
-    recipes:recipes.map(r=>({id:r.id,name:r.name,cuisine:r.cuisine,course:r.course,recipe_type:r.recipe_type,description:r.description,servings:r.servings,diet:r.diet,dietary_tags:r.dietary_tags,occasion:r.occasion})),
-    context:{month:new Date().getMonth()+1,year:new Date().getFullYear(),region:'India',guest_count:Number(dialog.querySelector('#ccAiMenuGuests').value)||null}
-  }});
-  if(error){
-   let detail=data?.error||'';
-   try{
-    if(!detail&&error.context&&typeof error.context.json==='function'){
-     const payload=await error.context.clone().json();
-     detail=payload?.error||payload?.message||'';
-    }
-   }catch(_){}
-   if(!detail)detail=error.message||'Menu generation failed.';
-   throw new Error(detail);
-  }
-  const result=data?.menu||data;
-  if(!Array.isArray(result.sections)||!result.sections.length)throw new Error('The menu response was incomplete. Please try again with a clearer request.');
-  state.menu=result;
-  state.history.push({role:'assistant',content:JSON.stringify(result)});
-  renderMenu();
-  dialog.querySelector('#ccAiMenuFollowup').value='';
+  const result=isRevision?refineMenu(prompt):buildMenu(prompt);
+  state.menu=result;state.history.push({role:'assistant',content:JSON.stringify(result)});
+  renderMenu();dialog.querySelector('#ccAiMenuFollowup').value='';
   dialog.querySelector('#ccAiMenuChat').innerHTML=state.history.filter(x=>x.role==='user').map(x=>'<div class="cc-ai-menu-chat-row user"><strong>You:</strong> '+esc(x.content)+'</div>').join('');
   setBusy(false,'Menu ready to review.');
- }catch(error){
-  state.history.pop();
-  setBusy(false,error.message||'Could not build menu.');
- }
+ }catch(error){state.history.pop();setBusy(false,error.message||'Could not build menu.')}
 }
 async function saveMenu(){
  if(!state.menu)return;
@@ -139,29 +199,15 @@ async function saveMenu(){
  const guests=Number(dialog.querySelector('#ccAiMenuGuests').value)||null;
  const {data:{user}}=await supabase.auth.getUser();
  if(!user)return window.ccShowError?.('Please sign in again.','Sign-in required');
- setBusy(true,'Saving AI recipes and menu…');
- const inserted=[];
+ setBusy(true,'Saving menu…');
  try{
   const blocks=[],menuRows=[];let order=0;
   for(const section of state.menu.sections){
    blocks.push({type:'line',html:'<h3>'+esc(section.course)+'</h3>'});
    for(const dish of section.dishes||[]){
-    let recipeId=Number(dish.recipe_id)||null;
-    if(dish.source==='ai'){
-     const recipe={
-      name:clean(dish.name),description:clean(dish.description)||null,cuisine:clean(dish.cuisine)||null,
-      course:clean(section.course)||null,recipe_type:'Dish',ingredients:Array.isArray(dish.ingredients)?dish.ingredients:[],
-      method:Array.isArray(dish.method)?dish.method.join('\n'):String(dish.method||''),
-      servings:guests?String(guests):null,source_type:'ai_menu_builder',source_title:'AI-generated menu suggestion',
-      visibility:'private',created_by:user.id
-     };
-     const ins=await supabase.from('cc_recipes').insert(recipe).select('id').single();
-     if(ins.error)throw new Error('Could not save "'+recipe.name+'": '+ins.error.message);
-     recipeId=Number(ins.data.id);inserted.push(recipeId);
-    }
-    if(!recipeId)throw new Error('A menu dish is missing its recipe link: '+clean(dish.name));
-    const href='#recipe-'+recipeId;
-    blocks.push({type:'line',html:'<p><a href="'+href+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a></p>'});
+    const recipeId=Number(dish.recipe_id);
+    if(!recipeId||!recipes.some(r=>Number(r.id)===recipeId))throw new Error('A menu dish is not linked to a recipe in your CC collection: '+clean(dish.name));
+    blocks.push({type:'line',html:'<p><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a></p>'});
     menuRows.push({recipe_id:recipeId,section:section.course,sort_order:order++,custom_label:null});
    }
   }
@@ -170,26 +216,19 @@ async function saveMenu(){
   const created=await supabase.from('cc_menus').insert(menuPayload).select('id').single();
   if(created.error)throw new Error('Could not save menu: '+created.error.message);
   const menuId=Number(created.data.id);
-  const rows=menuRows.map(r=>({...r,menu_id:menuId}));
-  const links=await supabase.from('cc_menu_items').insert(rows);
+  const links=await supabase.from('cc_menu_items').insert(menuRows.map(r=>({...r,menu_id:menuId})));
   if(links.error){await supabase.from('cc_menus').delete().eq('id',menuId);throw new Error('Menu was created but its recipe links could not be saved: '+links.error.message)}
-  await window.ccReloadMenus?.();
-  dialog.close();
+  await window.ccReloadMenus?.();dialog.close();
   window.ccMenuEditor?.showMenu?.({id:menuId,name,menu_date:date,occasion:state.menu.occasion||null,guest_count:guests,document:documentData,content:JSON.stringify(documentData)});
- }catch(error){
-  // Generated recipes are intentionally retained if the menu save fails, so no reviewed recipe content is lost.
-  window.ccShowError?.(error.message||'Could not save menu.','Menu save failed');
- }finally{setBusy(false,'')}
+ }catch(error){window.ccShowError?.(error.message||'Could not save menu.','Menu save failed')}
+ finally{setBusy(false,'')}
 }
 function addButton(){
  const head=document.querySelector('#content .section-head');
  if(!head||!head.querySelector('h2')?.textContent.includes('Your menus'))return;
  if(document.querySelector('#ccAiMenuBuildButton'))return;
- const button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu with AI';button.style.margin='0 0 16px';
- button.onclick=async()=>{
-  state={prompt:'',menu:null,history:[],busy:false};
-  try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}
- };
+ const button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu from my recipes';button.style.margin='0 0 16px';
+ button.onclick=async()=>{state={prompt:'',menu:null,history:[],busy:false};try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
  head.insertAdjacentElement('afterend',button);
 }
 addStyles();
