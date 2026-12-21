@@ -6,6 +6,52 @@ const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status
 const clean=(v:unknown)=>String(v??"").replace(/<\/?[a-z][^>]*>/gi," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().slice(0,500);
 const allowedCourses=new Set(["Starter","Main","Side","Dessert","Soup","Salad","Bread","Snack","Breakfast","Brunch"]);
 const STOP=new Set(["with","from","that","this","have","would","like","menu","build","make","serve","some","dish","dishes","course","prefer","please","and","the","for","one","two","three","four","guests","guest","people","person","vegetarian","non","veg"]);
+function fallbackInterpret(prompt:string){
+ const p=prompt.toLowerCase();
+ const wordNums:any={one:1,a:1,an:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+ const number=(s:string)=>/^\\d+$/.test(s)?Number(s):wordNums[s]||null;
+ const cuisineNames=["Spanish","Greek","Indian","Italian","French","Mexican","Thai","Chinese","Japanese","Korean","Vietnamese","Turkish","Moroccan","Lebanese","Mediterranean","British","American","Sri Lankan","Goan","Portuguese"];
+ const found=cuisineNames.filter(x=>new RegExp("\\b"+x.toLowerCase().replace(" ","\\s+")+"\\b","i").test(p));
+ const cuisine=found[0]||null;
+ const alternates:string[]=[];
+ const fallbackMatch=p.match(/(?:add|include|use|try|fall back to)\\s+(?:some\\s+)?([a-z]+)\\s+(?:recipes?\\s+)?(?:if|when|whereas)|(?:if|when)[^.!?]{0,70}?(?:not enough|insufficient|don't have enough)[^.!?]{0,50}?(?:add|use|include)?\\s*([a-z]+)\\s+(?:recipes?\\s+)?/i);
+ const alt=(fallbackMatch?.[1]||fallbackMatch?.[2]||"").toLowerCase();
+ const altCuisine=cuisineNames.find(x=>x.toLowerCase()===alt);
+ if(altCuisine&&altCuisine!==cuisine)alternates.push(altCuisine);
+ const aliases:any={starter:["starter","starters","appetizer","appetizers","appetiser","appetisers","tapas"],main:["main","mains","main course","main courses","entree","entrees"],side:["side","sides"],dessert:["dessert","desserts","sweet","sweets","pudding"],soup:["soup","soups"],salad:["salad","salads"],bread:["bread"],snack:["snack","snacks"],breakfast:["breakfast"],brunch:["brunch"]};
+ const courseLabels:any={starter:"Starter",main:"Main",side:"Side",dessert:"Dessert",soup:"Soup",salad:"Salad",bread:"Bread",snack:"Snack",breakfast:"Breakfast",brunch:"Brunch"};
+ const courses:any[]=[];
+ const only=p.match(/\\b(?:only|just)\\s+(starters?|appetizers?|appetisers?|tapas|mains?|main courses?|desserts?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\\b|\\b(starters?|appetizers?|appetisers?|tapas|mains?|main courses?|desserts?|soups?|salads?|sides?|bread|snacks?|breakfast|brunch)\\s+only\\b/i);
+ if(only){
+  const label=(only[1]||only[2]).toLowerCase();
+  const key=Object.keys(aliases).find(k=>aliases[k].includes(label))||"starter";
+  const countMatch=p.match(/\\b(\\d+|one|two|three|four|five|six|seven|eight|nine|ten)\\s+(?:different\\s+)?(?:starters?|appetizers?|appetisers?|tapas|mains?|desserts?|soups?|salads?|sides?|dishes|snacks?)\\b/i);
+  courses.push({course:courseLabels[key],count:number(countMatch?.[1]||"")|| (key==="starter"&&/tapas/.test(label)?3:1)});
+ }else{
+  for(const [key,words] of Object.entries(aliases)){
+   const escaped=words.map((w:string)=>w.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&")).join("|");
+   const re=new RegExp("\\b(\\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\\s*(?:"+escaped+")\\b","i");
+   const m=p.match(re);
+   if(m)courses.push({course:courseLabels[key],count:number(m[1]||"")||1});
+  }
+ }
+ if(!courses.length){
+  if(/\\b(?:dinner|supper)\\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
+  else if(/\\blunch\\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1});
+  else if(cuisine&&/\\bmenu\\b/.test(p))courses.push({course:"Starter",count:1},{course:"Main",count:1},{course:"Dessert",count:1});
+  else return null;
+ }
+ const include:string[]=[],exclude:string[]=[],constraints:string[]=[];
+ if(/\\bvegan\\b/.test(p))include.push("vegan");
+ else if(/\\bvegetarian|veg\\b/.test(p))include.push("vegetarian");
+ if(/\\bno\\s+(?:fish|seafood|shellfish|meat|dairy|gluten|nuts?)\\b/.test(p)){
+  const m=p.match(/\\bno\\s+(fish|seafood|shellfish|meat|dairy|gluten|nuts?)\\b/);if(m)exclude.push(m[1]);
+ }
+ if(/\\bnon.?veg(?:etarian)?\\b/.test(p)&&/\\bvegetarian|veg\\b/.test(p))constraints.push("Include both vegetarian and non-vegetarian choices where the requested course count allows.");
+ const guestMatch=p.match(/\\b(?:for|serves?)\\s+(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\b(\\d+)\\s+guests?\\b/i);
+ const guestCount=number(guestMatch?.[1]||guestMatch?.[2]||"");
+ return {cuisine,alternate_cuisines:alternates,allow_cuisine_fallback:alternates.length>0,courses,include_dietary:include,exclude_dietary:exclude,guest_count:guestCount,occasion:null,only_courses:!!only,constraints,needs_clarification:false,clarification_question:null};
+}
 function selectCandidates(recipes:any[],prompt:string,context:any){
  const terms=(prompt.toLowerCase().match(/[a-z]{3,}/g)||[]).filter(t=>!STOP.has(t));
  const ranked=recipes.map(r=>{
@@ -29,14 +75,14 @@ Deno.serve(async(req:Request)=>{
  const {data:{user},error:userError}=await supabase.auth.getUser();
  if(userError||!user)return reply({error:"Your session has expired. Please sign in again.",code:"SESSION_EXPIRED"},401);
  const apiKey=Deno.env.get("OPENROUTER_API_KEY");
- if(!apiKey)return reply({error:"Menu Builder AI is not configured. Add OPENROUTER_API_KEY to the Supabase Edge Function secrets.",code:"AI_NOT_CONFIGURED"},503);
+ if(!apiKey&&body?.mode!=="interpret")return reply({error:"Menu Builder AI is not configured. Add OPENROUTER_API_KEY to the Supabase Edge Function secrets.",code:"AI_NOT_CONFIGURED"},503);
  let body:any;try{body=await req.json()}catch{return reply({error:"Invalid request body.",code:"INVALID_BODY"},400)}
  const prompt=clean(body?.prompt);
  if(!prompt)return reply({error:"Please describe the menu you want.",code:"PROMPT_REQUIRED"},400);
 
  if(body?.mode==="interpret"){
   const apiKey=Deno.env.get("OPENROUTER_API_KEY");
-  if(!apiKey)return reply({error:"Menu interpretation is not configured. Add OPENROUTER_API_KEY to Supabase secrets.",code:"AI_NOT_CONFIGURED"},503);
+
   const system=`You interpret natural-language requests for a private recipe-library menu builder. Do not select or invent dishes. Convert the user's request into strict JSON only:
   {"cuisine":string|null,"alternate_cuisines":string[],"allow_cuisine_fallback":boolean,"courses":[{"course":"Starter|Main|Side|Dessert|Soup|Salad|Bread|Snack|Breakfast|Brunch","count":integer}],"include_dietary":string[],"exclude_dietary":string[],"guest_count":integer|null,"occasion":string|null,"only_courses":boolean,"constraints":string[],"needs_clarification":boolean,"clarification_question":string|null}
   Rules:
@@ -66,7 +112,12 @@ Deno.serve(async(req:Request)=>{
     }catch(attemptError){lastError=String(attemptError);}
     finally{clearTimeout(timer);}
    }
-   if(!response?.ok){console.error("Menu intent interpretation failed after retry",lastError);return reply({error:"The language model did not respond in time or the free model service was unavailable. Please try again; your recipe collection has not been changed.",code:"INTERPRETATION_FAILED",retryable:true},502);}
+   if(!response?.ok){
+    console.warn("OpenRouter intent interpretation unavailable; using deterministic parser",lastError);
+    const fallback=fallbackInterpret(prompt);
+    if(!fallback)return reply({error:"I couldn't confidently interpret that request while the language service is unavailable. Please specify the courses you want, for example '3 Spanish starters only'.",code:"INTERPRETATION_FAILED",retryable:true},503);
+    return reply({intent:fallback,diagnostics:{mode:"deterministic_fallback",model:null,reason:"OpenRouter unavailable"}},200);
+   }
    const data=JSON.parse(raw);const content=data?.choices?.[0]?.message?.content;
    if(!content)return reply({error:"The language model returned no interpretation. Please rephrase your request.",code:"EMPTY_INTERPRETATION",retryable:true},502);
    const intent=JSON.parse(content);
