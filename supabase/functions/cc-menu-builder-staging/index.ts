@@ -103,7 +103,6 @@ SOURCE PRIORITY:
 9) Respond with JSON only, matching this shape:
 {"name":"Short menu name","occasion":"optional","notes":"short menu-level notes","guest_count":number|null,"sections":[{"course":"Starter","dishes":[{"name":"Dish","source":"library","recipe_id":123,"description":"..."},{"name":"Dish","source":"ai","description":"...","cuisine":"...","ingredients":["..."],"method":["..."]}]}]}
 Each requested course must be a separate section; dish counts must match the requested quantities. Include only fields relevant to each source. Keep AI recipes practical and complete.`;
- const userMessage={prompt,current_menu:current,context,recipe_collection:candidates,collection_size:safeRecipes.length,conversation:history};
  const modelCandidates=["google/gemma-4-31b-it:free","google/gemma-4-26b-a4b-it:free","nvidia/nemotron-3.5-lightning:free"];
  const compactCandidates=candidates.map((r:any)=>({id:r.id,name:r.name,cuisine:r.cuisine,course:r.course,recipe_type:r.recipe_type,description:r.description.slice(0,220),diet:r.diet,dietary_tags:r.dietary_tags}));
  const userMessage={prompt,current_menu:current,context,recipe_collection:compactCandidates,collection_size:safeRecipes.length,conversation:history};
