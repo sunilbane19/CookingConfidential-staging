@@ -168,6 +168,7 @@ async function buildMenu(prompt){
  if(intent.needs_clarification)throw new Error(intent.clarification_question||'Could you clarify what kind of menu you would like?');
  const cuisine=String(intent.cuisine||'').toLowerCase();
  const alternateCuisines=intent.allow_cuisine_fallback?(intent.alternate_cuisines||[]).map(x=>String(x).toLowerCase()):[];
+ let usedFallbackCuisine=false;
  const used=new Set(),sections=[];
  const includes=(intent.include_dietary||[]).map(x=>String(x).toLowerCase());
  const excludes=(intent.exclude_dietary||[]).map(x=>String(x).toLowerCase());
@@ -204,7 +205,7 @@ async function buildMenu(prompt){
     const exclusionsOk=(!excludes.length||!excludes.some(pref=>pref.includes('shellfish')?/shellfish|prawn|shrimp|crab|lobster|mussel|clam|oyster|scallop/.test(tags+' '+txt):pref.includes('meat')?cls==='nonveg':tags.includes(pref)||txt.includes(pref)));
     return dietOk&&exclusionsOk;
    })).filter(r=>!ranked.some(x=>Number(x.id)===Number(r.id)));
-   ranked=[...ranked,...fallbackRanked];
+   ranked=[...ranked,...fallbackRanked];\n   if(fallbackRanked.length)usedFallbackCuisine=true;
   }
   if(ranked.length<count)throw new Error('Your CC collection does not have enough matching '+(cuisine?cuisine+' ':'')+courseName.toLowerCase()+' recipes, including the permitted alternatives. No other courses have been added and your collection is unchanged.');
   let chosen=ranked.slice(0,count);
@@ -217,7 +218,7 @@ async function buildMenu(prompt){
   sections.push({course:courseName,dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),dietary_tags:tagList(r),description:plainText(r.description)}))});
  }
  const name=dialog.querySelector('#ccAiMenuName').value.trim()||(cuisine?cuisine.charAt(0).toUpperCase()+cuisine.slice(1)+' ':'')+'Menu';
- return {name,cuisine:alternateCuisines.length?'mixed':cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
+ return {name,cuisine:usedFallbackCuisine?'mixed':cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
 }
 
 function menuMarkup(menu){
