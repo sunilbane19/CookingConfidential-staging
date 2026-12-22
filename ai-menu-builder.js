@@ -266,6 +266,38 @@ async function loadRecipes(){
 function refineMenu(prompt){
  const revised=JSON.parse(JSON.stringify(state.menu));
  const p=prompt.toLowerCase();
+ // Explicit remove/add refinement: preserve every untouched dish and apply only named operations.
+ const removeMatch=p.match(/\\bremove\\s+(.+?)(?=\\s*(?:[.;,]|\\band\\s+add\\b|$))/i);
+ const addSoupMatch=p.match(/\\badd\\s+(one|a|an|\\d+)\\s+(?:(indian|spanish|greek|italian|french|thai|chinese|japanese|mexican|moroccan|lebanese|goan)\\s+)?soups?\\b/i);
+ if(removeMatch||addSoupMatch){
+  if(removeMatch){
+   const target=removeMatch[1].trim().replace(/^(?:the\\s+)/i,'').replace(/[.]+$/,'');
+   const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+   let removed=false;
+   for(const section of revised.sections){
+    const before=section.dishes||[];
+    section.dishes=before.filter(d=>{const match=norm(d.name)===norm(target);if(match)removed=true;return !match;});
+   }
+   if(!removed)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');
+  }
+  if(addSoupMatch){
+   const count=addSoupMatch[1].toLowerCase()==='one'||['a','an'].includes(addSoupMatch[1].toLowerCase())?1:Number(addSoupMatch[1]);
+   const cuisine=(addSoupMatch[2]||detectCuisine(prompt)||'').toLowerCase();
+   const aliases={indian:['indian','india'],spanish:['spanish','spain'],greek:['greek','greece'],italian:['italian','italy'],french:['french','france'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],mexican:['mexican','mexico'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa']};
+   const terms=aliases[cuisine]||[cuisine];
+   const usedIds=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
+   const candidates=recipes.filter(r=>normCourse(r.course||r.recipe_type)==='soup'&&!usedIds.has(Number(r.id))&&(!cuisine||[r.cuisine,r.country,r.region].some(v=>terms.some(t=>String(v||'').toLowerCase().includes(t)))));
+   const selected=candidates.sort((x,y)=>scoreRecipe(y,prompt,cuisine)-scoreRecipe(x,prompt,cuisine)||String(x.name).localeCompare(String(y.name))).slice(0,count);
+   if(selected.length<count)throw new Error('Your CC collection has only '+selected.length+' unused '+(cuisine?cuisine+' ':'')+'soup recipe(s); '+count+' requested. The menu has not been changed.');
+   let section=revised.sections.find(s=>normCourse(s.course)==='soup');
+   if(!section){section={course:'Soup',dishes:[]};revised.sections.push(section);}
+   section.dishes.push(...selected.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)})));
+  }
+  revised.notes='Updated from your Cooking Confidential collection; other menu dishes were preserved.';
+  const cuisines=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>clean(d.cuisine).toLowerCase()).filter(Boolean)));
+  revised.cuisine=cuisines.size>1?'mixed':(cuisines.values().next().value||revised.cuisine);
+  return revised;
+ }
  const requestedCuisine=detectCuisine(prompt);
  const entry=Object.entries(COURSE_ALIASES).find(([key,values])=>values.some(a=>p.includes(a)));
   // Add an exact number of recipes from an explicitly named cuisine to an existing course.
