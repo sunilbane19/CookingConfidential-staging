@@ -179,7 +179,8 @@ async function buildMenu(prompt){
  const includes=(intent.include_dietary||[]).map(x=>String(x).toLowerCase());
  const excludes=(intent.exclude_dietary||[]).map(x=>String(x).toLowerCase());
  const constraints=(intent.constraints||[]).join(' ').toLowerCase();
- const wantsBothMainTypes=/vegetarian/.test(constraints)&&/non.?vegetarian|non.?veg/.test(constraints);
+ const promptLower=String(prompt||'').toLowerCase();
+ const wantsBothMainTypes=(/vegetarian|\\bveg\\b/.test(constraints)&&/non.?vegetarian|non.?veg/.test(constraints))||(/\\b(?:one|1)\\s+(?:vegetarian|veg)\\b/.test(promptLower)&&/\\b(?:one|1)\\s+(?:non.?vegetarian|non.?veg)\\b/.test(promptLower))||(/\\bvegetarian\\b/.test(promptLower)&&/\\bnon.?vegetarian|non.?veg\\b/.test(promptLower));
  const promptLower=String(prompt||'').toLowerCase();
  const cuisineAliases={
   spanish:['spanish','spain','español'],greek:['greek','greece','hellenic'],
@@ -238,8 +239,10 @@ async function buildMenu(prompt){
    throw new Error('Your CC collection has '+foundPrimary+' matching '+(cuisine?cuisine+' ':'')+requested+' recipe(s) and '+foundTotal+' including permitted alternatives; '+count+' requested. No other courses have been added and your collection is unchanged.');
   }
   if(key==='main'&&wantsBothMainTypes&&count>=2){
-   const veg=chosen.find(r=>dietClass(r)==='veg'),nonveg=chosen.find(r=>dietClass(r)==='nonveg'&&Number(r.id)!==Number(veg?.id));
-   if(!veg||!nonveg)throw new Error('Your CC collection cannot satisfy both the vegetarian and non-vegetarian main-course requirements. The menu has not been changed.');
+   const eligible=basePool.filter(dietaryMatch);
+   const veg=eligible.filter(r=>dietClass(r)==='veg'&&(!cuisine||cuisineMatch(r,cuisine))).sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)))[0];
+   const nonveg=eligible.filter(r=>dietClass(r)==='nonveg'&&(!cuisine||cuisineMatch(r,cuisine))).sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)))[0];
+   if(!veg||!nonveg)throw new Error('Your CC collection does not have both a matching vegetarian and non-vegetarian main for this request. '+(!veg?'No suitable vegetarian main was found. ':'')+(!nonveg?'No suitable non-vegetarian main was found. ':'')+'The menu has not been changed.');
    chosen.splice(0,chosen.length,veg,nonveg,...chosen.filter(r=>Number(r.id)!==Number(veg.id)&&Number(r.id)!==Number(nonveg.id)));
   }
   chosen.forEach(r=>used.add(Number(r.id)));
