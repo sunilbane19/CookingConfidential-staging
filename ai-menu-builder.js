@@ -284,8 +284,8 @@ function refineMenu(prompt){
    added.push('Added vegan option: '+pick.name+' ('+(pick.cuisine||pick.country||pick.region||'cuisine not specified')+').');
   }
  }
- const removeMulti=prompt.match(/\\bremove\\s+(.+?)(?=\\s*(?:[.;]|\\badd\\b|$))/i);
- if(removeMulti){const target=removeMulti[1].replace(/^(the|a|an)\\s+/i,'').trim();let found=false;for(const section of revised.sections)section.dishes=(section.dishes||[]).filter(d=>{const hit=String(d.name||'').toLowerCase().trim()===target.toLowerCase().trim();if(hit)found=true;return !hit;});if(!found)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');added.push('Removed '+target+'.');}
+ const removeMulti=prompt.match(/\bremove\s+(.+?)(?=\s*(?:[.;]|\badd\b|$))/i);
+ if(removeMulti){const target=removeMulti[1].replace(/^(the|a|an)\\s+/i,'').trim();let found=false;for(const section of revised.sections)section.dishes=(section.dishes||[]).filter(d=>{const normName=v=>String(v||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();const wanted=normName(target),actual=normName(d.name);const hit=actual===wanted||actual.startsWith(wanted+' ');if(hit)found=true;return !hit;});if(!found)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');added.push('Removed '+target+'.');}
  const addPattern=/\badd\s+(\d+|one|two|three|four|five|six)\s+(?:(greek|spanish|indian|italian|french|mexican|thai|chinese|japanese|korean|portuguese|turkish|moroccan|lebanese|goan|mediterranean)\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\b/gi;
  const numberWords={one:1,two:2,three:3,four:4,five:5,six:6};
  for(const m of prompt.matchAll(addPattern)){
@@ -298,7 +298,7 @@ function refineMenu(prompt){
  if(added.length){revised.notes=added.join(' ');return revised;}
 
  // Explicit remove/add refinement: preserve every untouched dish and apply only named operations.
- const removeMatch=p.match(/\\bremove\\s+(.+?)(?=\\s*(?:[.;,]|\\band\\s+add\\b|$))/i);
+ const removeMatch=p.match(/\bremove\s+(.+?)(?=\s*(?:[.;,]|\band\s+add\b|$))/i);
  const addSoupMatch=p.match(/\\badd\\s+(one|a|an|\\d+)\\s+(?:(indian|spanish|greek|italian|french|thai|chinese|japanese|mexican|moroccan|lebanese|goan)\\s+)?soups?\\b/i);
  if(removeMatch||addSoupMatch){
   if(removeMatch){
