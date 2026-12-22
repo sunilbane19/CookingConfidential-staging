@@ -467,10 +467,15 @@ function addButton(){
  const head=headings.find(el=>/^Your menus$/i.test(el.querySelector('h2')?.textContent?.trim()||''));
  if(!head)return;
  let button=document.querySelector('#ccAiMenuBuildButton');
- if(button&&button.parentElement===content)return;
- // Recreate the action beside the live menu heading after every library re-render.
+ // Keep the action immediately below the live heading. Older builds could leave
+ // the button elsewhere inside #content; parentElement alone is not sufficient.
+ if(button&&button.parentElement===content&&button.previousElementSibling===head){
+  button.style.display='inline-flex';button.style.visibility='visible';button.style.opacity='1';
+  return;
+ }
  button?.remove();
- button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu from my recipes';button.style.margin='0 0 16px';
+ button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu from my recipes';
+ button.style.cssText='display:inline-flex!important;visibility:visible!important;opacity:1!important;margin:0 0 16px;position:relative;z-index:2;';
  button.onclick=async()=>{state={prompt:'',menu:null,history:[],busy:false};try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
  head.insertAdjacentElement('afterend',button);
 }
