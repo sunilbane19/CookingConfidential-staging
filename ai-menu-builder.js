@@ -461,13 +461,22 @@ async function saveMenu(){
  finally{setBusy(false,'')}
 }
 function addButton(){
- const head=document.querySelector('#content .section-head');
- if(!head||!head.querySelector('h2')?.textContent.includes('Your menus'))return;
- if(document.querySelector('#ccAiMenuBuildButton'))return;
- const button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu from my recipes';button.style.margin='0 0 16px';
+ const content=document.querySelector('#content');
+ if(!content)return;
+ const headings=[...content.querySelectorAll('.section-head')];
+ const head=headings.find(el=>/^Your menus$/i.test(el.querySelector('h2')?.textContent?.trim()||''));
+ if(!head)return;
+ let button=document.querySelector('#ccAiMenuBuildButton');
+ if(button&&button.parentElement===content)return;
+ // Recreate the action beside the live menu heading after every library re-render.
+ button?.remove();
+ button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu from my recipes';button.style.margin='0 0 16px';
  button.onclick=async()=>{state={prompt:'',menu:null,history:[],busy:false};try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
  head.insertAdjacentElement('afterend',button);
 }
 addStyles();
-const observer=new MutationObserver(addButton);observer.observe(document.body,{subtree:true,childList:true});
+const observer=new MutationObserver(()=>addButton());
+observer.observe(document.body,{subtree:true,childList:true});
+document.addEventListener('cc:recipes-rendered',addButton);
+window.addEventListener('cc:recipes-rendered',addButton);
 addButton();
