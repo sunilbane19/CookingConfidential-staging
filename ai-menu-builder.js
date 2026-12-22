@@ -244,7 +244,7 @@ async function buildMenu(prompt){
 }
 
 function menuMarkup(menu){
- return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong>${(menu.cuisine==='mixed'&&d.cuisine)?`<div class="cc-ai-menu-tags"><span class="cc-ai-menu-diet-tag">${esc(d.cuisine)}</span></div>`:'' }${(d.dietary_tags||[]).length?`<div class="cc-ai-menu-tags">${d.dietary_tags.map(tag=>`<span class="cc-ai-menu-diet-tag">${esc(tag)}</span>`).join('')}</div>`:''}${d.description?'<p>'+esc(plainText(d.description))+'</p>':''}</div>`).join('')}</section>`).join('');
+ return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong>${(d.cuisine)?`<div class="cc-ai-menu-tags"><span class="cc-ai-menu-diet-tag">${esc(d.cuisine)}</span></div>`:'' }${(d.dietary_tags||[]).length?`<div class="cc-ai-menu-tags">${d.dietary_tags.map(tag=>`<span class="cc-ai-menu-diet-tag">${esc(tag)}</span>`).join('')}</div>`:''}${d.description?'<p>'+esc(plainText(d.description))+'</p>':''}</div>`).join('')}</section>`).join('');
 }
 function renderMenu(){
  const out=dialog.querySelector('#ccAiMenuOutput');if(!out||!state.menu)return;
@@ -266,6 +266,37 @@ async function loadRecipes(){
 function refineMenu(prompt){
  const revised=JSON.parse(JSON.stringify(state.menu));
  const p=prompt.toLowerCase();
+ // Handle compound additions and vegan requests in one pass.
+ const added=[],usedNow=()=>new Set(revised.sections.flatMap(x=>(x.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
+ const cuisineAliases={greek:['greek','greece','hellenic'],spanish:['spanish','spain','español'],indian:['indian','india'],italian:['italian','italy'],french:['french','france'],mexican:['mexican','mexico'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],korean:['korean','korea'],portuguese:['portuguese','portugal'],turkish:['turkish','turkey'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa'],mediterranean:['mediterranean']};
+ const cuisineOK=(r,c)=>!c||[r.cuisine,r.country,r.region].some(v=>(cuisineAliases[c]||[c]).some(t=>String(v||'').toLowerCase().includes(t)));
+ const toDish=r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)});
+ if(/\\badd\\s+(?:a|one)\\s+vegan\\s+(?:item|option|dish|recipe)\\b/i.test(prompt)){
+  const present=revised.sections.some(x=>(x.dishes||[]).some(d=>(d.dietary_tags||[]).some(t=>/vegan/i.test(t))));
+  if(present)added.push('A vegan dish already exists in this menu.');
+  else{
+   const pool=recipes.filter(r=>/\\bvegan\\b/i.test(tagsOf(r))&&!usedNow().has(Number(r.id)));
+   let pick=['spanish','greek'].map(c=>pool.filter(r=>cuisineOK(r,c)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))[0]).find(Boolean);
+   if(!pick)pick=pool.sort((a,b)=>String(a.name).localeCompare(String(b.name)))[0];
+   if(!pick)throw new Error('No unused vegan recipe was found in your CC collection. The menu has not been changed.');
+   const section=revised.sections.find(x=>normCourse(x.course)==='starter')||revised.sections[0];
+   if(section)section.dishes.push(toDish(pick));else revised.sections.push({course:courseLabel(normCourse(pick.course||pick.recipe_type)),dishes:[toDish(pick)]});
+   added.push('Added vegan option: '+pick.name+' ('+(pick.cuisine||pick.country||pick.region||'cuisine not specified')+').');
+  }
+ }
+ const removeMulti=prompt.match(/\\bremove\\s+(.+?)(?=\\s*(?:[.;]|\\badd\\b|$))/i);
+ if(removeMulti){const target=removeMulti[1].replace(/^(the|a|an)\\s+/i,'').trim();let found=false;for(const section of revised.sections)section.dishes=(section.dishes||[]).filter(d=>{const hit=String(d.name||'').toLowerCase().trim()===target.toLowerCase().trim();if(hit)found=true;return !hit;});if(!found)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');added.push('Removed '+target+'.');}
+ const addPattern=/\\badd\\s+(\\d+|one|two|three|four|five|six)\\s+(?:(greek|spanish|indian|italian|french|mexican|thai|chinese|japanese|korean|portuguese|turkish|moroccan|lebanese|goan|mediterranean)\\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\\b/gi;
+ const numberWords={one:1,two:2,three:3,four:4,five:5,six:6};
+ for(const m of prompt.matchAll(addPattern)){
+  const qty=Number(m[1])||numberWords[m[1].toLowerCase()],c=(m[2]||detectCuisine(prompt)||'').toLowerCase(),key=normCourse(m[3]);
+  const ids=usedNow(),matches=recipes.filter(r=>normCourse(r.course||r.recipe_type)===key&&!ids.has(Number(r.id))&&cuisineOK(r,c)).sort((a,b)=>String(a.name).localeCompare(String(b.name))).slice(0,qty);
+  if(matches.length<qty)throw new Error('Only '+matches.length+' unused '+(c?c+' ':'')+courseLabel(key).toLowerCase()+' recipes are available; '+qty+' requested. Nothing has been changed.');
+  let section=revised.sections.find(x=>normCourse(x.course)===key);if(!section){section={course:courseLabel(key),dishes:[]};revised.sections.push(section);}
+  section.dishes.push(...matches.map(toDish));added.push('Added '+qty+' '+(c?c+' ':'')+courseLabel(key).toLowerCase()+' recipe(s).');
+ }
+ if(added.length){revised.notes=added.join(' ');return revised;}
+
  // Explicit remove/add refinement: preserve every untouched dish and apply only named operations.
  const removeMatch=p.match(/\\bremove\\s+(.+?)(?=\\s*(?:[.;,]|\\band\\s+add\\b|$))/i);
  const addSoupMatch=p.match(/\\badd\\s+(one|a|an|\\d+)\\s+(?:(indian|spanish|greek|italian|french|thai|chinese|japanese|mexican|moroccan|lebanese|goan)\\s+)?soups?\\b/i);
