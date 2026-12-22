@@ -24,6 +24,9 @@ function addStyles(){
  .cc-ai-menu-dish{padding:11px 0;border-top:1px solid #eee8df}
  .cc-ai-menu-dish:first-of-type{border-top:0}
  .cc-ai-menu-dish strong{font:600 16px Georgia,serif}
+ .cc-ai-menu-dish-title{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+ .cc-ai-menu-dish-title strong{min-width:0}
+ .cc-ai-menu-cuisine{flex:0 0 auto;color:#81776b;font:10px Arial;letter-spacing:.5px;text-transform:uppercase;text-align:right}
  .cc-ai-menu-tags{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 2px}
  .cc-ai-menu-diet-tag{display:inline-block;font:10px Arial;letter-spacing:.5px;text-transform:uppercase;padding:4px 7px;border-radius:20px;margin:0 5px 4px 0;background:#f2eee7;color:#655b50}
  .cc-ai-menu-dish p{margin:5px 0;color:#6d655d;font:13px/1.45 Arial}
@@ -108,10 +111,13 @@ function requestedCourses(prompt){
 function plainText(value){
  let raw=String(value??'');
  if(!raw)return '';
- raw=raw.replace(/(?:^|\\s)(?:div|span|p|b|strong|i|em|a)\\s*>/gi,' ').replace(/^\\s*[a-z]{1,8}\\s*>/i,' ');
+ // Remove valid HTML tags and common malformed closing/opening fragments left by imported recipe text.
+ raw=raw.replace(/<\/?[a-z][^>]*>/gi,' ')
+        .replace(/(?:^|\s)(?:div|span|p|b|strong|i|em|a)\s*>/gi,' ')
+        .replace(/^\s*[a-z]{1,8}\s*>/i,' ');
  const node=document.createElement('div');
  node.innerHTML=raw;
- return clean(node.textContent||node.innerText||'').replace(/\\s+/g,' ').trim();
+ return clean(node.textContent||node.innerText||'').replace(/\s+/g,' ').trim();
 }
 function detectCuisine(prompt){
  const p=String(prompt||'').toLowerCase();
@@ -244,7 +250,7 @@ async function buildMenu(prompt){
 }
 
 function menuMarkup(menu){
- return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><strong>${esc(d.name)}</strong>${(d.cuisine)?`<div class="cc-ai-menu-tags"><span class="cc-ai-menu-diet-tag">${esc(d.cuisine)}</span></div>`:'' }${(d.dietary_tags||[]).length?`<div class="cc-ai-menu-tags">${d.dietary_tags.map(tag=>`<span class="cc-ai-menu-diet-tag">${esc(tag)}</span>`).join('')}</div>`:''}${d.description?'<p>'+esc(plainText(d.description))+'</p>':''}</div>`).join('')}</section>`).join('');
+ return (menu.sections||[]).map(section=>`<section class="cc-ai-menu-result"><h3 class="cc-ai-menu-course">${esc(section.course)}</h3>${(section.dishes||[]).map(d=>`<div class="cc-ai-menu-dish"><div class="cc-ai-menu-dish-title"><strong>${esc(d.name)}</strong>${d.cuisine?`<span class="cc-ai-menu-cuisine">${esc(d.cuisine)}</span>`:''}</div>${(d.dietary_tags||[]).length?`<div class="cc-ai-menu-tags">${d.dietary_tags.map(tag=>`<span class="cc-ai-menu-diet-tag">${esc(tag)}</span>`).join('')}</div>`:''}${d.description?'<p>'+esc(plainText(d.description))+'</p>':''}</div>`).join('')}</section>`).join('');
 }
 function renderMenu(){
  const out=dialog.querySelector('#ccAiMenuOutput');if(!out||!state.menu)return;
