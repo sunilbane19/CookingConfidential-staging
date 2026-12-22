@@ -284,6 +284,8 @@ function refineMenu(prompt){
    added.push('Added vegan option: '+pick.name+' ('+(pick.cuisine||pick.country||pick.region||'cuisine not specified')+').');
   }
  }
+ const removeMulti=prompt.match(/\\bremove\\s+(.+?)(?=\\s*(?:[.;]|\\badd\\b|$))/i);
+ if(removeMulti){const target=removeMulti[1].replace(/^(the|a|an)\\s+/i,'').trim();let found=false;for(const section of revised.sections)section.dishes=(section.dishes||[]).filter(d=>{const hit=String(d.name||'').toLowerCase().trim()===target.toLowerCase().trim();if(hit)found=true;return !hit;});if(!found)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');added.push('Removed '+target+'.');}
  const addPattern=/\\badd\\s+(\\d+|one|two|three|four|five|six)\\s+(?:(greek|spanish|indian|italian|french|mexican|thai|chinese|japanese|korean|portuguese|turkish|moroccan|lebanese|goan|mediterranean)\\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\\b/gi;
  const numberWords={one:1,two:2,three:3,four:4,five:5,six:6};
  for(const m of prompt.matchAll(addPattern)){
