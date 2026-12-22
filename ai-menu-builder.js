@@ -254,6 +254,8 @@ function menuMarkup(menu){
 }
 function renderMenu(){
  const out=dialog.querySelector('#ccAiMenuOutput');if(!out||!state.menu)return;
+ const courseOrder={breakfast:5,brunch:6,starter:10,soup:20,salad:30,main:40,side:50,bread:60,snack:70,dessert:90};
+ state.menu.sections=(state.menu.sections||[]).map((section,index)=>({...section,_ccOrder:courseOrder[normCourse(section.course)]??80,_ccIndex:index})).sort((a,b)=>a._ccOrder-b._ccOrder||a._ccIndex-b._ccIndex).map(({_ccOrder,_ccIndex,...section})=>section);
  out.innerHTML='<h3 style="font:normal 22px Georgia,serif;margin:18px 0 8px">'+esc(state.menu.name||'Suggested menu')+'</h3>'+menuMarkup(state.menu);
  dialog.querySelector('#ccAiMenuRefine').hidden=false;
  dialog.querySelector('#ccAiMenuName').value=state.menu.name||'';
@@ -292,7 +294,7 @@ function refineMenu(prompt){
  }
  const removeMulti=prompt.match(/\bremove\s+(.+?)(?=\s*(?:[.;]|\badd\b|$))/i);
  if(removeMulti){const target=removeMulti[1].replace(/^(the|a|an)\\s+/i,'').trim();let found=false;for(const section of revised.sections)section.dishes=(section.dishes||[]).filter(d=>{const normName=v=>String(v||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();const wanted=normName(target),actual=normName(d.name);const hit=actual===wanted||actual.startsWith(wanted+' ');if(hit)found=true;return !hit;});if(!found)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');added.push('Removed '+target+'.');}
- const addPattern=/\badd\s+(a|an|\d+|one|two|three|four|five|six)\s+(?:more\s+)?(?:(greek|spanish|indian|italian|french|mexican|thai|chinese|japanese|korean|portuguese|turkish|moroccan|lebanese|goan|mediterranean)\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\b/gi;
+ const addPattern=/(?:\badd\s+|\band\s+)?(a|an|\d+|one|two|three|four|five|six)\s+(?:more\s+)?(?:(greek|spanish|indian|italian|french|mexican|thai|chinese|japanese|korean|portuguese|turkish|moroccan|lebanese|goan|mediterranean)\s+)?(starters?|appetizers?|appetisers?|mains?|main courses?|desserts?|soups?|salads?|sides?)\b/gi;
  const numberWords={one:1,two:2,three:3,four:4,five:5,six:6};
  for(const m of prompt.matchAll(addPattern)){
   const qty=['a','an'].includes(m[1].toLowerCase())?1:(Number(m[1])||numberWords[m[1].toLowerCase()]),c=(m[2]||detectCuisine(prompt)||'').toLowerCase(),key=normCourse(m[3]);
