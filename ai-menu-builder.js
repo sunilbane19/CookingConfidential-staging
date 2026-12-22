@@ -112,12 +112,12 @@ function plainText(value){
  let raw=String(value??'');
  if(!raw)return '';
  // Remove valid HTML tags and common malformed closing/opening fragments left by imported recipe text.
- raw=raw.replace(/<\\/?[a-z][^>]*>/gi,' ')
-        .replace(/(?:^|\\s)(?:div|span|p|b|strong|i|em|a)\\s*>/gi,' ')
-        .replace(/^\\s*[a-z]{1,8}\\s*>/i,' ');
+ raw=raw.replace(/<\/?[a-z][^>]*>/gi,' ')
+        .replace(/(?:^|\s)(?:div|span|p|b|strong|i|em|a)\s*>/gi,' ')
+        .replace(/^\s*[a-z]{1,8}\s*>/i,' ');
  const node=document.createElement('div');
  node.innerHTML=raw;
- return clean(node.textContent||node.innerText||'').replace(/\\s+/g,' ').trim();
+ return clean(node.textContent||node.innerText||'').replace(/\s+/g,' ').trim();
 }
 function detectCuisine(prompt){
  const p=String(prompt||'').toLowerCase();
