@@ -181,7 +181,6 @@ async function buildMenu(prompt){
  const constraints=(intent.constraints||[]).join(' ').toLowerCase();
  const promptLower=String(prompt||'').toLowerCase();
  const wantsBothMainTypes=(/vegetarian|\\bveg\\b/.test(constraints)&&/non.?vegetarian|non.?veg/.test(constraints))||(/\\b(?:one|1)\\s+(?:vegetarian|veg)\\b/.test(promptLower)&&/\\b(?:one|1)\\s+(?:non.?vegetarian|non.?veg)\\b/.test(promptLower))||(/\\bvegetarian\\b/.test(promptLower)&&/\\bnon.?vegetarian|non.?veg\\b/.test(promptLower));
- const promptLower=String(prompt||'').toLowerCase();
  const cuisineAliases={
   spanish:['spanish','spain','español'],greek:['greek','greece','hellenic'],
   indian:['indian','india'],italian:['italian','italy'],french:['french','france'],
