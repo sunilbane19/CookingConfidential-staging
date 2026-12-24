@@ -282,9 +282,9 @@ function refineMenu(prompt){
  const cuisineAliases={greek:['greek','greece','hellenic'],spanish:['spanish','spain','español'],indian:['indian','india'],italian:['italian','italy'],french:['french','france'],mexican:['mexican','mexico'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],korean:['korean','korea'],portuguese:['portuguese','portugal'],turkish:['turkish','turkey'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa'],mediterranean:['mediterranean']};
  const cuisineOK=(r,c)=>!c||[r.cuisine,r.country,r.region].some(v=>(cuisineAliases[c]||[c]).some(t=>String(v||'').toLowerCase().includes(t)));
  const toDish=r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)});
- if(/\\badd\\s+(?:a|one|another)\\s+(?:non.?vegetarian|non.?veg)\\s+(?:item|option|dish|recipe)\\b/i.test(prompt)||/\\badd\\s+(?:a|one|another)\\s+(?:item|option|dish|recipe)\\s+that\\s+is\\s+non.?veg/i.test(prompt)){
+ if(/\badd\s+(?:a|one|another)\s+(?:non.?vegetarian|non.?veg)\s+(?:item|option|dish|recipe)\b/i.test(prompt)||/\badd\s+(?:a|one|another)\s+(?:item|option|dish|recipe)\s+that\s+is\s+non.?veg/i.test(prompt)){
   const pool=recipes.filter(r=>dietClass(r)==='nonveg'&&!usedNow().has(Number(r.id)));
-  const requestedCourse=(prompt.match(/\\b(?:to|in)\\s+(starter|main|dessert|soup|salad|side)\\b/i)||[])[1];
+  const requestedCourse=(prompt.match(/\b(?:to|in)\s+(starter|main|dessert|soup|salad|side)\b/i)||[])[1];
   const preferredKey=requestedCourse?normCourse(requestedCourse):'main';
   let section=revised.sections.find(x=>normCourse(x.course)===preferredKey);
   if(!section&&!requestedCourse)section=revised.sections.find(x=>normCourse(x.course)==='starter');
