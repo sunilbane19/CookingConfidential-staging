@@ -460,28 +460,5 @@ async function saveMenu(){
  }catch(error){window.ccShowError?.(error.message||'Could not save menu.','Menu save failed')}
  finally{setBusy(false,'')}
 }
-function addButton(){
- const content=document.querySelector('#content');
- if(!content)return;
- const headings=[...content.querySelectorAll('.section-head')];
- const head=headings.find(el=>/^Your menus$/i.test(el.querySelector('h2')?.textContent?.trim()||''));
- if(!head)return;
- let button=document.querySelector('#ccAiMenuBuildButton');
- // Keep the action immediately below the live heading. Older builds could leave
- // the button elsewhere inside #content; parentElement alone is not sufficient.
- if(button&&button.parentElement===content&&button.previousElementSibling===head){
-  button.style.display='inline-flex';button.style.visibility='visible';button.style.opacity='1';
-  return;
- }
- button?.remove();
- button=document.createElement('button');button.id='ccAiMenuBuildButton';button.className='primary';button.type='button';button.textContent='✦ Build menu from my recipes';
- button.style.cssText='display:inline-flex!important;visibility:visible!important;opacity:1!important;margin:0 0 16px;position:relative;z-index:2;';
- button.onclick=async()=>{state={prompt:'',menu:null,history:[],busy:false};try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
- head.insertAdjacentElement('afterend',button);
-}
+window.ccOpenAiMenuBuilder=async()=>{state={prompt:'',menu:null,history:[],busy:false};try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
 addStyles();
-const observer=new MutationObserver(()=>addButton());
-observer.observe(document.body,{subtree:true,childList:true});
-document.addEventListener('cc:recipes-rendered',addButton);
-window.addEventListener('cc:recipes-rendered',addButton);
-addButton();
