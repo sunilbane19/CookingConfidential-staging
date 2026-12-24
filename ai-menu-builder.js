@@ -276,160 +276,76 @@ async function loadRecipes(){
  if(error)throw new Error(error.message);
  recipes=data||[];
 }
-function refineMenu(prompt){
+
+async function refineMenu(prompt){
+ const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'refine_interpret',prompt,current_menu:state.menu,history:state.history}});
+ if(error)throw new Error(data?.error||error.context?.error||error.message||'The menu interpreter is temporarily unavailable.');
+ if(data?.error)throw new Error(data.error);
+ if(data?.needs_clarification)throw new Error(data.clarification_question||'Could you clarify the change you want?');
+ const operations=data?.operations;
+ if(!Array.isArray(operations)||!operations.length)throw new Error('I could not identify a clear menu change. Please rephrase.');
  const revised=JSON.parse(JSON.stringify(state.menu));
- const p=prompt.toLowerCase();
- // Handle compound additions and vegan requests in one pass.
- const added=[],usedNow=()=>new Set(revised.sections.flatMap(x=>(x.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
- const cuisineAliases={greek:['greek','greece','hellenic'],spanish:['spanish','spain','español'],indian:['indian','india'],italian:['italian','italy'],french:['french','france'],mexican:['mexican','mexico'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],korean:['korean','korea'],portuguese:['portuguese','portugal'],turkish:['turkish','turkey'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa'],mediterranean:['mediterranean']};
- const cuisineOK=(r,c)=>!c||[r.cuisine,r.country,r.region].some(v=>(cuisineAliases[c]||[c]).some(t=>String(v||'').toLowerCase().includes(t)));
+ const usedIds=()=>new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
  const toDish=r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)});
- if(/\badd\s+(?:a|one|another)\s+(?:non.?vegetarian|non.?veg)\s+(?:item|option|dish|recipe)\b/i.test(prompt)||/\badd\s+(?:a|one|another)\s+(?:item|option|dish|recipe)\s+that\s+is\s+non.?veg/i.test(prompt)){
-  const pool=recipes.filter(r=>dietClass(r)==='nonveg'&&!usedNow().has(Number(r.id)));
-  const requestedCourse=(prompt.match(/\b(?:to|in)\s+(starter|main|dessert|soup|salad|side)\b/i)||[])[1];
-  const preferredKey=requestedCourse?normCourse(requestedCourse):'main';
-  let section=revised.sections.find(x=>normCourse(x.course)===preferredKey);
-  if(!section&&!requestedCourse)section=revised.sections.find(x=>normCourse(x.course)==='starter');
-  if(!section&&!requestedCourse){section={course:'Main',dishes:[]};revised.sections.push(section);}
-  if(!section)throw new Error('There is no '+courseLabel(preferredKey).toLowerCase()+' section in this menu. Please specify a course that is already present.');
-  const cuisine=detectCuisine(state.prompt)||'';
-  const pick=pool.sort((a,b)=>scoreRecipe(b,prompt,cuisine)-scoreRecipe(a,prompt,cuisine)||String(a.name).localeCompare(String(b.name)))[0];
-  if(!pick)throw new Error('No unused non-vegetarian recipe was found in your CC collection. The menu has not been changed.');
-  section.dishes.push(toDish(pick));
-  added.push('Added non-vegetarian option: '+pick.name+'.');
- }
- if(/\\badd\\s+(?:a|one)\\s+vegan\\s+(?:item|option|dish|recipe)\\b/i.test(prompt)){
-  const present=revised.sections.some(x=>(x.dishes||[]).some(d=>(d.dietary_tags||[]).some(t=>/vegan/i.test(t))));
-  if(present)added.push('A vegan dish already exists in this menu.');
-  else{
-   const pool=recipes.filter(r=>/\\bvegan\\b/i.test(tagsOf(r))&&!usedNow().has(Number(r.id)));
-   let pick=['spanish','greek'].map(c=>pool.filter(r=>cuisineOK(r,c)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))[0]).find(Boolean);
-   if(!pick)pick=pool.sort((a,b)=>String(a.name).localeCompare(String(b.name)))[0];
-   if(!pick)throw new Error('No unused vegan recipe was found in your CC collection. The menu has not been changed.');
-   const section=revised.sections.find(x=>normCourse(x.course)==='starter')||revised.sections[0];
-   if(section)section.dishes.push(toDish(pick));else revised.sections.push({course:courseLabel(normCourse(pick.course||pick.recipe_type)),dishes:[toDish(pick)]});
-   added.push('Added vegan option: '+pick.name+' ('+(pick.cuisine||pick.country||pick.region||'cuisine not specified')+').');
+ const courseKey=v=>normCourse(v||'main');
+ const getSection=(course,create=false)=>{const key=courseKey(course);let s=revised.sections.find(x=>courseKey(x.course)===key);if(!s&&create){s={course:courseLabel(key),dishes:[]};revised.sections.push(s);}return s;};
+ const cuisineAliases={spanish:['spanish','spain'],greek:['greek','greece'],indian:['indian','india'],italian:['italian','italy'],french:['french','france'],mexican:['mexican','mexico'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],korean:['korean','korea'],portuguese:['portuguese','portugal'],turkish:['turkish','turkey'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa'],mediterranean:['mediterranean']};
+ const cuisineOK=(r,c)=>!c||[r.cuisine,r.country,r.region].some(v=>(cuisineAliases[String(c).toLowerCase()]||[String(c).toLowerCase()]).some(t=>String(v||'').toLowerCase().includes(t)));
+ const dietOK=(r,d)=>{const cls=dietClass(r);if(d==='vegetarian')return cls==='veg';if(d==='non-vegetarian')return cls==='nonveg';if(d==='vegan')return /\\bvegan\\b/i.test(tagsOf(r));return true;};
+ const pickRecipes=(course,count,cuisine,dietary)=>{const ids=usedIds();return recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&cuisineOK(r,cuisine)&&dietOK(r,dietary)).sort((a,b)=>scoreRecipe(b,prompt,cuisine||'')-scoreRecipe(a,prompt,cuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,count);};
+ const messages=[];
+ for(const op of operations){
+  const action=op.action,course=op.course||'Main';
+  if(action==='rename'){if(!op.name)throw new Error('Please specify the new menu name.');revised.name=op.name;continue;}
+  if(action==='add'){
+   const qty=Math.max(1,Number(op.count)||1),section=getSection(course,true),picks=pickRecipes(course,qty,op.cuisine,op.dietary);
+   if(picks.length<qty)throw new Error('I found only '+picks.length+' unused matching '+course.toLowerCase()+' recipes in your CC collection; '+qty+' requested. Nothing has been changed.');
+   section.dishes.push(...picks.map(toDish));messages.push('Added '+qty+' '+(op.dietary?op.dietary+' ':'')+course.toLowerCase()+' recipe(s).');continue;
+  }
+  if(action==='remove'){
+   if(!op.target)throw new Error('Which dish would you like removed?');
+   const target=op.target.toLowerCase(),matches=[];
+   revised.sections.forEach(s=>(s.dishes||[]).forEach((d,i)=>{if(d.name.toLowerCase()===target||d.name.toLowerCase().includes(target))matches.push({s,i,d});}));
+   if(matches.length!==1)throw new Error(matches.length?'More than one dish matches “'+op.target+'”. Please specify its full name.':'I could not find “'+op.target+'” in this menu. Nothing has been changed.');
+   matches[0].s.dishes.splice(matches[0].i,1);messages.push('Removed '+matches[0].d.name+'.');continue;
+  }
+  if(action==='replace'){
+   const section=getSection(course);if(!section)throw new Error('There is no '+course.toLowerCase()+' section to replace.');
+   const qty=Math.max(1,Number(op.count)||section.dishes.length||1),ids=usedIds();
+   const old=section.dishes.slice();old.forEach(d=>{if(d.recipe_id)ids.delete(Number(d.recipe_id));});
+   const picks=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&cuisineOK(r,op.cuisine)&&dietOK(r,op.dietary)).sort((a,b)=>scoreRecipe(b,prompt,op.cuisine||'')-scoreRecipe(a,prompt,op.cuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,qty);
+   if(picks.length<qty)throw new Error('I found only '+picks.length+' matching replacement recipes; '+qty+' required. The menu has not been changed.');
+   section.dishes=picks.map(toDish);messages.push('Replaced the '+course.toLowerCase()+' section.');continue;
+  }
+  if(action==='change_quantity'){
+   const section=getSection(course);if(!section)throw new Error('There is no '+course.toLowerCase()+' section to adjust.');
+   const desired=Math.max(0,Number(op.count)||0),current=section.dishes.length;
+   if(desired<current)section.dishes=section.dishes.slice(0,desired);
+   else if(desired>current){const picks=pickRecipes(course,desired-current,op.cuisine,op.dietary);if(picks.length<desired-current)throw new Error('Not enough unused '+course.toLowerCase()+' recipes to reach '+desired+'.');section.dishes.push(...picks.map(toDish));}
+   messages.push('Set '+course.toLowerCase()+' count to '+desired+'.');continue;
+  }
+  if(action==='change_cuisine'){
+   const sections=op.course?[getSection(course)]:revised.sections.slice();if(sections.some(x=>!x))throw new Error('The requested course is not in this menu.');
+   for(const section of sections){const key=courseKey(section.course),qty=section.dishes.length,ids=usedIds();section.dishes.forEach(d=>{if(d.recipe_id)ids.delete(Number(d.recipe_id));});const picks=recipes.filter(r=>courseKey(r.course||r.recipe_type)===key&&!ids.has(Number(r.id))&&cuisineOK(r,op.cuisine)&&dietOK(r,op.dietary)).sort((a,b)=>scoreRecipe(b,prompt,op.cuisine)-scoreRecipe(a,prompt,op.cuisine)||String(a.name).localeCompare(String(b.name))).slice(0,qty);if(picks.length<qty)throw new Error('Not enough '+op.cuisine+' '+section.course.toLowerCase()+' recipes in your CC collection.');section.dishes=picks.map(toDish);}
+   revised.cuisine=op.course?revised.cuisine:op.cuisine;messages.push('Changed cuisine to '+op.cuisine+'.');continue;
+  }
+  if(action==='change_dietary'){
+   const sections=op.course?[getSection(course)]:revised.sections.slice();if(sections.some(x=>!x))throw new Error('The requested course is not in this menu.');
+   for(const section of sections){const key=courseKey(section.course),qty=section.dishes.length,ids=usedIds();section.dishes.forEach(d=>{if(d.recipe_id)ids.delete(Number(d.recipe_id));});const picks=recipes.filter(r=>courseKey(r.course||r.recipe_type)===key&&!ids.has(Number(r.id))&&dietOK(r,op.dietary)).sort((a,b)=>scoreRecipe(b,prompt,'')-scoreRecipe(a,prompt,'')||String(a.name).localeCompare(String(b.name))).slice(0,qty);if(picks.length<qty)throw new Error('Not enough '+op.dietary+' '+section.course.toLowerCase()+' recipes in your CC collection.');section.dishes=picks.map(toDish);}
+   messages.push('Updated dietary preference to '+op.dietary+'.');continue;
+  }
+  if(action==='reorder'){
+   const section=getSection(course);if(!section||!op.target)throw new Error('Please identify the dish and course to reorder.');
+   const i=section.dishes.findIndex(d=>d.name.toLowerCase()===op.target.toLowerCase());if(i<0)throw new Error('Could not find '+op.target+' in '+course+'.');
+   const [dish]=section.dishes.splice(i,1);section.dishes.splice(Math.min(section.dishes.length,Number(op.position)||0),0,dish);continue;
   }
  }
- const removeMulti=prompt.match(/\bremove\s+(.+?)(?=\s*(?:[.;]|\badd\b|$))/i);
- if(removeMulti){const target=removeMulti[1].replace(/^(the|a|an)\\s+/i,'').trim();let found=false;for(const section of revised.sections)section.dishes=(section.dishes||[]).filter(d=>{const normName=v=>String(v||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();const wanted=normName(target),actual=normName(d.name);const hit=actual===wanted||actual.startsWith(wanted+' ');if(hit)found=true;return !hit;});if(!found)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');added.push('Removed '+target+'.');}
- const addPattern=/(?:\badd\s+|\band\s+)?(another|a|an|\d+|one|two|three|four|five|six)\s+(?:more\s+)?(?:(greek|spanish|indian|italian|french|mexican|thai|chinese|japanese|korean|portuguese|turkish|moroccan|lebanese|goan|mediterranean)\s+)?(starters?|appetizers?|appetisers?|mains?|main courses?|desserts?|soups?|salads?|sides?)\b/gi;
- const numberWords={one:1,two:2,three:3,four:4,five:5,six:6};
- for(const m of prompt.matchAll(addPattern)){
-  const qty=['a','an','another'].includes(m[1].toLowerCase())?1:(Number(m[1])||numberWords[m[1].toLowerCase()]),c=(m[2]||'').toLowerCase(),key=normCourse(m[3]);
-  const ids=usedNow(),allMatches=recipes.filter(r=>normCourse(r.course||r.recipe_type)===key&&cuisineOK(r,c)),matches=allMatches.filter(r=>!ids.has(Number(r.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name))).slice(0,qty);
-  if(matches.length<qty){const cuisineLabel=c?c+' ':'';let reason=allMatches.length===0?'There are no '+cuisineLabel+courseLabel(key).toLowerCase()+' recipes in your CC collection.':allMatches.every(r=>ids.has(Number(r.id)))?'Your CC collection has '+allMatches.length+' '+cuisineLabel+courseLabel(key).toLowerCase()+' recipe(s), but all are already in this menu.':'Your CC collection has '+allMatches.length+' matching '+cuisineLabel+courseLabel(key).toLowerCase()+' recipe(s), of which only '+matches.length+' are not already in this menu.';throw new Error(reason+' You asked to add '+qty+'. Nothing has been changed.');}
-  let section=revised.sections.find(x=>normCourse(x.course)===key);if(!section){section={course:courseLabel(key),dishes:[]};revised.sections.push(section);}
-  section.dishes.push(...matches.map(toDish));added.push('Added '+qty+' '+(c?c+' ':'')+courseLabel(key).toLowerCase()+' recipe(s).');
- }
- if(added.length){revised.notes=added.join(' ');return revised;}
-
- // Explicit remove/add refinement: preserve every untouched dish and apply only named operations.
- const removeMatch=p.match(/\bremove\s+(.+?)(?=\s*(?:[.;,]|\band\s+add\b|$))/i);
- const addSoupMatch=p.match(/\\badd\\s+(one|a|an|\\d+)\\s+(?:(indian|spanish|greek|italian|french|thai|chinese|japanese|mexican|moroccan|lebanese|goan)\\s+)?soups?\\b/i);
- if(removeMatch||addSoupMatch){
-  if(removeMatch){
-   const target=removeMatch[1].trim().replace(/^(?:the\\s+)/i,'').replace(/[.]+$/,'');
-   const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
-   let removed=false;
-   for(const section of revised.sections){
-    const before=section.dishes||[];
-    section.dishes=before.filter(d=>{const match=norm(d.name)===norm(target);if(match)removed=true;return !match;});
-   }
-   if(!removed)throw new Error('I could not find “'+target+'” in the current menu. Nothing has been changed.');
-  }
-  if(addSoupMatch){
-   const count=addSoupMatch[1].toLowerCase()==='one'||['a','an'].includes(addSoupMatch[1].toLowerCase())?1:Number(addSoupMatch[1]);
-   const cuisine=(addSoupMatch[2]||detectCuisine(prompt)||'').toLowerCase();
-   const aliases={indian:['indian','india'],spanish:['spanish','spain'],greek:['greek','greece'],italian:['italian','italy'],french:['french','france'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],mexican:['mexican','mexico'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa']};
-   const terms=aliases[cuisine]||[cuisine];
-   const usedIds=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
-   const candidates=recipes.filter(r=>normCourse(r.course||r.recipe_type)==='soup'&&!usedIds.has(Number(r.id))&&(!cuisine||[r.cuisine,r.country,r.region].some(v=>terms.some(t=>String(v||'').toLowerCase().includes(t)))));
-   const selected=candidates.sort((x,y)=>scoreRecipe(y,prompt,cuisine)-scoreRecipe(x,prompt,cuisine)||String(x.name).localeCompare(String(y.name))).slice(0,count);
-   if(selected.length<count)throw new Error('Your CC collection has only '+selected.length+' unused '+(cuisine?cuisine+' ':'')+'soup recipe(s); '+count+' requested. The menu has not been changed.');
-   let section=revised.sections.find(s=>normCourse(s.course)==='soup');
-   if(!section){section={course:'Soup',dishes:[]};revised.sections.push(section);}
-   section.dishes.push(...selected.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)})));
-  }
-  revised.notes='Updated from your Cooking Confidential collection; other menu dishes were preserved.';
-  const cuisines=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>clean(d.cuisine).toLowerCase()).filter(Boolean)));
-  revised.cuisine=cuisines.size>1?'mixed':(cuisines.values().next().value||revised.cuisine);
-  return revised;
- }
- const requestedCuisine=detectCuisine(prompt);
- const entry=Object.entries(COURSE_ALIASES).find(([key,values])=>values.some(a=>p.includes(a)));
-  // Add an exact number of recipes from an explicitly named cuisine to an existing course.
- const addMatch=p.match(/\badd\s+(\d+|one|two|three|four|five|six)\s+more\s+(?:([a-z -]+?)\s+)?(starters?|appetizers?|appetisers?|mains?|desserts?|soups?|salads?|sides?)\b/i);
- if(addMatch){
-  const words={one:1,two:2,three:3,four:4,five:5,six:6};
-  const addCount=Number(addMatch[1])||words[addMatch[1].toLowerCase()]||0;
-  const target=normCourse(addMatch[3]);
-  const section=revised.sections.find(s=>normCourse(s.course)===target);
-  if(!addCount||!section)throw new Error('I could not identify the course or quantity to add. The menu has not been changed.');
-  const requestedCuisine=(addMatch[2]||requestedCuisineFallback()).trim().toLowerCase();
-  if(!requestedCuisine)throw new Error('Please specify the cuisine for the additional recipes.');
-  const aliases={greek:['greek','greece','hellenic'],spanish:['spanish','spain','español'],indian:['indian','india'],italian:['italian','italy'],french:['french','france'],mexican:['mexican','mexico'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],korean:['korean','korea'],portuguese:['portuguese','portugal'],turkish:['turkish','turkey'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa'],mediterranean:['mediterranean']};
-  const terms=aliases[requestedCuisine]||[requestedCuisine];
-  const usedIds=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
-  const candidates=recipes.filter(r=>normCourse(r.course||r.recipe_type)===target&&!usedIds.has(Number(r.id))&&[r.cuisine,r.country,r.region].some(v=>terms.some(t=>String(v||'').toLowerCase().includes(t))));
-  const selected=candidates.sort((a,b)=>String(a.name).localeCompare(String(b.name))).slice(0,addCount);
-  if(selected.length<addCount)throw new Error('Your CC collection has only '+selected.length+' unused '+requestedCuisine+' '+courseLabel(target).toLowerCase()+' recipe(s) available; '+addCount+' requested. The menu has not been changed.');
-  section.dishes.push(...selected.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)})));
-  const allCuisines=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>clean(d.cuisine).toLowerCase()).filter(Boolean)));
-  revised.cuisine=allCuisines.size>1?'mixed':(allCuisines.values().next().value||requestedCuisine);
-  revised.notes='All dishes are selected from your Cooking Confidential recipe collection.';
-  return revised;
- }
- function requestedCuisineFallback(){return detectCuisine(prompt)||detectCuisine(state.prompt)||'';}
-
- // Replace every dish in the named course when a cuisine is requested.
- if(entry){
-  const target=entry[0],section=revised.sections.find(s=>normCourse(s.course)===target);
-  if(!section)throw new Error('That course is not present in the current menu.');
-  const requestedCuisine=detectCuisine(prompt)||detectCuisine(state.prompt)||'';
-  const count=(section.dishes||[]).length;
-  if(!count)throw new Error('There are no dishes in that course to replace.');
-  const currentIds=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>Number(d.recipe_id)).filter(Boolean)));
-  const aliases={greek:['greek','greece','hellenic'],spanish:['spanish','spain','español'],indian:['indian','india'],italian:['italian','italy'],french:['french','france'],mexican:['mexican','mexico'],thai:['thai','thailand'],chinese:['chinese','china'],japanese:['japanese','japan'],korean:['korean','korea'],portuguese:['portuguese','portugal'],turkish:['turkish','turkey'],moroccan:['moroccan','morocco'],lebanese:['lebanese','lebanon'],goan:['goan','goa'],mediterranean:['mediterranean']};
-  const terms=aliases[requestedCuisine]||[requestedCuisine];
-  let pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===target&&!currentIds.has(Number(r.id)));
-  if(requestedCuisine)pool=pool.filter(r=>[r.cuisine,r.country,r.region].some(v=>terms.some(t=>String(v||'').toLowerCase().includes(t))));
-  const ranked=pool.sort((a,b)=>scoreRecipe(b,prompt+' '+state.prompt,requestedCuisine)-scoreRecipe(a,prompt+' '+state.prompt,requestedCuisine)||String(a.name).localeCompare(String(b.name)));
-  if(ranked.length<count)throw new Error('Your CC collection has only '+ranked.length+' unused '+(requestedCuisine?requestedCuisine+' ':'')+courseLabel(target).toLowerCase()+' recipe(s); '+count+' are required. The menu has not been changed.');
-  section.dishes=ranked.slice(0,count).map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)}));
-  const allCuisines=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>clean(d.cuisine).toLowerCase()).filter(Boolean)));
-  revised.cuisine=allCuisines.size>1?'mixed':(allCuisines.values().next().value||requestedCuisine);
-  revised.notes='Replaced all '+count+' '+courseLabel(target).toLowerCase()+' dishes with '+(requestedCuisine?requestedCuisine+' ':'')+'recipes from your Cooking Confidential collection.';
-  return revised;
- }
- // A cuisine-only request rebuilds all existing courses while preserving their counts.
- if(requestedCuisine){
-  const sections=[],used=new Set();
-  for(const existing of revised.sections){
-   const key=normCourse(existing.course),count=existing.dishes.length;
-   const dietNeeds=key==='main'&&count>=2&&/vegetarian/i.test(state.prompt)&&/non.?vegetarian|non.?veg/i.test(state.prompt)?['veg','nonveg']:[];
-   const pool=recipes.filter(r=>normCourse(r.course||r.recipe_type)===key&&!used.has(Number(r.id))&&[r.cuisine,r.country,r.region].some(v=>String(v||'').toLowerCase().includes(requestedCuisine)));
-   const chosen=[];
-   for(const need of dietNeeds){
-    const candidate=pool.filter(r=>!chosen.some(x=>Number(x.id)===Number(r.id))&&dietClass(r)===need).sort((a,b)=>String(a.name).localeCompare(String(b.name)))[0];
-    if(candidate)chosen.push(candidate);
-   }
-   while(chosen.length<count){
-    const candidate=pool.filter(r=>!chosen.some(x=>Number(x.id)===Number(r.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name)))[0];
-    if(!candidate)break;chosen.push(candidate);
-   }
-   if(dietNeeds.some(need=>!chosen.some(r=>dietClass(r)===need)))throw new Error('Your CC collection does not have a '+requestedCuisine+' '+existing.course.toLowerCase()+' recipe for each requested dietary preference. The menu has not been changed.');
-   if(chosen.length<count)throw new Error('Your CC collection has only '+chosen.length+' '+requestedCuisine+' '+existing.course.toLowerCase()+' recipe(s), but '+count+' are required. The menu has not been changed.');
-   chosen.forEach(r=>used.add(Number(r.id)));
-   sections.push({course:existing.course,dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),dietary_tags:tagList(r),description:plainText(r.description)}))});
-  }
-  revised.sections=sections;revised.cuisine=requestedCuisine;
-  revised.name=requestedCuisine.charAt(0).toUpperCase()+requestedCuisine.slice(1)+' Menu';
-  revised.notes='All dishes are selected from your Cooking Confidential recipe collection.';
-  return revised;
- }
- throw new Error('Please name a course to replace (starter, main or dessert), or specify a cuisine to rebuild the menu.');
+ const allCuisines=new Set(revised.sections.flatMap(s=>(s.dishes||[]).map(d=>clean(d.cuisine).toLowerCase()).filter(Boolean)));
+ if(allCuisines.size>1)revised.cuisine='mixed';else if(allCuisines.size===1)revised.cuisine=[...allCuisines][0];
+ revised.notes=messages.join(' ')||'Menu updated from your Cooking Confidential collection.';
+ return revised;
 }
+
 async function generate(isRevision){
  const prompt=clean(dialog.querySelector(isRevision?'#ccAiMenuFollowup':'#ccAiMenuPrompt').value);
  if(!prompt)return dialog.querySelector(isRevision?'#ccAiMenuFollowup':'#ccAiMenuPrompt').focus();
@@ -438,7 +354,7 @@ async function generate(isRevision){
  setBusy(true,isRevision?'Updating your menu from your collection…':'Selecting recipes from your CC collection…');
  try{
   if(!recipes.length)await loadRecipes();
-  const result=isRevision?refineMenu(prompt):await buildMenu(prompt);
+  const result=isRevision?await refineMenu(prompt):await buildMenu(prompt);
   state.menu=result;state.history.push({role:'assistant',content:JSON.stringify(result)});
   renderMenu();dialog.querySelector('#ccAiMenuFollowup').value='';
   dialog.querySelector('#ccAiMenuChat').innerHTML=state.history.filter(x=>x.role==='user').map(x=>'<div class="cc-ai-menu-chat-row user"><strong>You:</strong> '+esc(x.content)+'</div>').join('');
