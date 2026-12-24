@@ -298,9 +298,23 @@ async function refineMenu(prompt){
   const action=op.action,course=op.course||'Main';
   if(action==='rename'){if(!op.name)throw new Error('Please specify the new menu name.');revised.name=op.name;continue;}
   if(action==='add'){
-   const qty=Math.max(1,Number(op.count)||1),section=getSection(course,true),picks=pickRecipes(course,qty,op.cuisine,op.dietary);
+   const qty=Math.max(1,Number(op.count)||1),section=getSection(course,true);
+   // When cuisine is not explicitly requested for this addition, inherit the most recently used cuisine in the current menu.
+   // If that cuisine cannot supply the requested number, complete the selection from the wider CC recipe collection.
+   const menuDishes=revised.sections.flatMap(s=>s.dishes||[]);
+   const inferredCuisine=[...menuDishes].reverse().map(d=>clean(d.cuisine)).find(Boolean)||null;
+   const requestedCuisine=op.cuisine||inferredCuisine;
+   let picks=pickRecipes(course,qty,requestedCuisine,op.dietary);
+   if(picks.length<qty&&!op.cuisine){
+    const pickedIds=new Set(picks.map(r=>Number(r.id)));
+    const remaining=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!usedIds().has(Number(r.id))&&!pickedIds.has(Number(r.id))&&dietOK(r,op.dietary)).sort((a,b)=>scoreRecipe(b,prompt,'')-scoreRecipe(a,prompt,'')||String(a.name).localeCompare(String(b.name))).slice(0,qty-picks.length);
+    picks=[...picks,...remaining];
+   }
    if(picks.length<qty)throw new Error('I found only '+picks.length+' unused matching '+course.toLowerCase()+' recipes in your CC collection; '+qty+' requested. Nothing has been changed.');
-   section.dishes.push(...picks.map(toDish));messages.push('Added '+qty+' '+(op.dietary?op.dietary+' ':'')+course.toLowerCase()+' recipe(s).');continue;
+   section.dishes.push(...picks.map(toDish));
+   const usedOtherCuisine=picks.some(r=>!cuisineOK(r,requestedCuisine));
+   messages.push('Added '+qty+' '+(op.dietary?op.dietary+' ':'')+course.toLowerCase()+' recipe(s).'+(usedOtherCuisine?' Some selections use other cuisines because there were not enough unused '+requestedCuisine+' recipes.':''));
+   continue;
   }
   if(action==='remove'){
    if(!op.target)throw new Error('Which dish would you like removed?');
