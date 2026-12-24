@@ -198,7 +198,8 @@ async function buildMenu(prompt){
   const tags=tagsOf(r),cls=dietClass(r);
   const includeOk=includes.every(pref=>{
    if(pref.includes('vegan'))return /\bvegan\b/.test(tags);
-   if(pref.includes('vegetarian'))return cls==='veg';
+   // Mixed vegetarian/non-vegetarian mains require both classes, not a vegetarian-only pool.
+   if(pref.includes('vegetarian'))return wantsBothMainTypes?true:cls==='veg';
    if(pref.includes('pescatarian'))return /\bpescatarian\b/.test(tags);
    if(pref.includes('seafood'))return /(fish|shellfish|seafood|pescatarian)/.test(tags);
    return tags.includes(pref);
