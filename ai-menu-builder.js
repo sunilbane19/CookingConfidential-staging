@@ -180,7 +180,9 @@ async function buildMenu(prompt){
  const excludes=(intent.exclude_dietary||[]).map(x=>String(x).toLowerCase());
  const constraints=(intent.constraints||[]).join(' ').toLowerCase();
  const promptLower=String(prompt||'').toLowerCase();
- const wantsBothMainTypes=(/vegetarian|\\bveg\\b/.test(constraints)&&/non.?vegetarian|non.?veg/.test(constraints))||(/\\b(?:one|1)\\s+(?:vegetarian|veg)\\b/.test(promptLower)&&/\\b(?:one|1)\\s+(?:non.?vegetarian|non.?veg)\\b/.test(promptLower))||(/\\bvegetarian\\b/.test(promptLower)&&/\\bnon.?vegetarian|non.?veg\\b/.test(promptLower));
+ const hasVegRequest=promptLower.includes('vegetarian')||promptLower.includes('veg');
+ const hasNonVegRequest=promptLower.includes('non-vegetarian')||promptLower.includes('non vegetarian')||promptLower.includes('non-veg')||promptLower.includes('non veg');
+ const wantsBothMainTypes=(constraints.includes('vegetarian')&&constraints.includes('non-vegetarian'))||(hasVegRequest&&hasNonVegRequest);
  const cuisineAliases={
   spanish:['spanish','spain','español'],greek:['greek','greece','hellenic'],
   indian:['indian','india'],italian:['italian','italy'],french:['french','france'],
