@@ -311,8 +311,18 @@ async function refineMenu(prompt){
   }
   if(action==='replace'){
    const section=getSection(course);if(!section)throw new Error('There is no '+course.toLowerCase()+' section to replace.');
-   const qty=Math.max(1,Number(op.count)||section.dishes.length||1),ids=usedIds();
-   const old=section.dishes.slice();old.forEach(d=>{if(d.recipe_id)ids.delete(Number(d.recipe_id));});
+   const ids=usedIds();
+   if(op.target){
+    const target=String(op.target).toLowerCase().trim();
+    const matches=section.dishes.map((d,i)=>({d,i})).filter(x=>x.d.name.toLowerCase()===target||x.d.name.toLowerCase().includes(target)||target.includes(x.d.name.toLowerCase()));
+    if(matches.length!==1)throw new Error(matches.length?'More than one dish matches “'+op.target+'”. Please specify its full name.':'I could not find “'+op.target+'” in the '+course.toLowerCase()+' section. Nothing has been changed.');
+    const {d:oldDish,i}=matches[0];if(oldDish.recipe_id)ids.delete(Number(oldDish.recipe_id));
+    const wantedCuisine=op.cuisine||oldDish.cuisine||null;
+    const picks=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&cuisineOK(r,wantedCuisine)&&dietOK(r,op.dietary)).sort((a,b)=>scoreRecipe(b,prompt,wantedCuisine||'')-scoreRecipe(a,prompt,wantedCuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,1);
+    if(!picks.length)throw new Error('I could not find an unused '+(wantedCuisine?wantedCuisine+' ':'')+course.toLowerCase()+' recipe in your CC collection to replace '+oldDish.name+'. The menu has not been changed.');
+    section.dishes.splice(i,1,toDish(picks[0]));messages.push('Replaced '+oldDish.name+' with '+picks[0].name+'.');continue;
+   }
+   const qty=Math.max(1,Number(op.count)||section.dishes.length||1),old=section.dishes.slice();old.forEach(d=>{if(d.recipe_id)ids.delete(Number(d.recipe_id));});
    const picks=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&cuisineOK(r,op.cuisine)&&dietOK(r,op.dietary)).sort((a,b)=>scoreRecipe(b,prompt,op.cuisine||'')-scoreRecipe(a,prompt,op.cuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,qty);
    if(picks.length<qty)throw new Error('I found only '+picks.length+' matching replacement recipes; '+qty+' required. The menu has not been changed.');
    section.dishes=picks.map(toDish);messages.push('Replaced the '+course.toLowerCase()+' section.');continue;
