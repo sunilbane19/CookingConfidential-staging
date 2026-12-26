@@ -52,11 +52,11 @@ function formatAssistantAnswer(value){
  let safe=escapeAssistantHtml(value).replace(/\r/g,'');
  // Models sometimes return labelled sections in one paragraph, separated by spaced hyphens.
  // Turn those separators into real lines before formatting.
- // Split adjacent Markdown subsection labels even when the model omits a newline or separator.
- safe=safe.replace(/\\s+(?=\\*\\*[A-Z][^*\\n]{1,48}\\*\\*\\s*:)/g,'\\n');
- safe=safe.replace(/\\s+-\\s+(?=(?:\\*\\*)?[A-Z][A-Za-z0-9 &/()'-]{1,48}(?:\\*\\*)?:)/g,'\\n');
- // Also split common unbolded labels following a sentence.
- safe=safe.replace(/(?<=[.!?])\\s+(?=(?:Safe temperature|Pan-sear(?: & finish)?|Oven-bake|Grill|Poach|Air-fry|Tips for juiciness|Storage|To serve|Method|Ingredients):)/gi,'\\n');
+ // Models sometimes flatten Markdown sections into one long line. Split before
+ // bold headings and concise "Label:" subsections, including after spaced hyphens.
+ safe=safe.replace(/\\s+(?=\\*\\*[^*\\n]{2,48}\\*\\*\\s*:)/g,'\n');
+ safe=safe.replace(/\\s+-\\s+(?=(?:\\*\\*)?[A-Z][A-Za-z0-9 &/()'’-]{1,48}(?:\\*\\*)?:)/g,'\n');
+ safe=safe.replace(/(?<=[.!?])\\s+(?=(?:Safe temperature|Pan-sear(?: & finish)?|Oven-bake|Grill|Poach|Air-fry|Tips for juiciness|Storage|To serve|Method|Ingredients|Preparation|Cooking time|Timing|Doneness|Serving):)/gi,'\n');
  const lines=safe.split('\n'),out=[];
  for(let line of lines){
   const trimmed=line.trim();
