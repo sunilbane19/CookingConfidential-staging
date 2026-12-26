@@ -54,9 +54,9 @@ function formatAssistantAnswer(value){
  // Turn those separators into real lines before formatting.
  // Models sometimes flatten Markdown sections into one long line. Split before
  // bold headings and concise "Label:" subsections, including after spaced hyphens.
- safe=safe.replace(/\\s+(?=\\*\\*[^*\\n]{2,48}\\*\\*\\s*:)/g,'\n');
- safe=safe.replace(/\\s+-\\s+(?=(?:\\*\\*)?[A-Z][A-Za-z0-9 &/()'’-]{1,48}(?:\\*\\*)?:)/g,'\n');
- safe=safe.replace(/(?<=[.!?])\\s+(?=(?:Safe temperature|Pan-sear(?: & finish)?|Oven-bake|Grill|Poach|Air-fry|Tips for juiciness|Storage|To serve|Method|Ingredients|Preparation|Cooking time|Timing|Doneness|Serving):)/gi,'\n');
+ safe=safe.replace(/\s+(?=\*\*[^*\n]{2,48}\*\*\s*:)/g,'\n');
+ safe=safe.replace(/\s+-\s+(?=(?:\*\*)?[A-Z][A-Za-z0-9 &/()'’-]{1,48}(?:\*\*)?:)/g,'\n');
+ safe=safe.replace(/(?<=[.!?])\s+(?=(?:Safe temperature|Pan-sear(?: & finish)?|Oven-bake|Grill|Poach|Air-fry|Tips for juiciness|Storage|To serve|Method|Ingredients|Preparation|Cooking time|Timing|Doneness|Serving):)/gi,'\n');
  const lines=safe.split('\n'),out=[];
  for(let line of lines){
   const trimmed=line.trim();
