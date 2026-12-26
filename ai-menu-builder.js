@@ -340,10 +340,11 @@ async function refineMenu(prompt){
     const target=String(op.target).toLowerCase().trim();
     const matches=section.dishes.map((d,i)=>({d,i})).filter(x=>x.d.name.toLowerCase()===target||x.d.name.toLowerCase().includes(target)||target.includes(x.d.name.toLowerCase()));
     if(matches.length!==1)throw new Error(matches.length?'More than one dish matches “'+op.target+'”. Please specify its full name.':'I could not find “'+op.target+'” in the '+course.toLowerCase()+' section. Nothing has been changed.');
-    const {d:oldDish,i}=matches[0];if(oldDish.recipe_id)ids.delete(Number(oldDish.recipe_id));
-    const wantedCuisine=op.cuisine||oldDish.cuisine||null;
-    // The old dish's cuisine is a preference, not a hard constraint. Only enforce cuisine when the user explicitly supplied it and the interpreter returned it in op.cuisine.
-    const enforceCuisine=Boolean(op.cuisine);
+    const {d:oldDish,i}=matches[0];
+    // Keep the old recipe ID excluded: replacement must never select the dish being replaced again.
+    const explicitCuisine=Object.keys(cuisineAliases).some(c=>new RegExp('\\\\b'+c+'\\\\b','i').test(prompt));
+    const enforceCuisine=Boolean(op.cuisine&&explicitCuisine);
+    const wantedCuisine=enforceCuisine?op.cuisine:(oldDish.cuisine||null);
     const coursePool=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&dietOK(r,op.dietary));
     let picks=coursePool.filter(r=>!wantedCuisine||cuisineOK(r,wantedCuisine))
      .sort((a,b)=>scoreRecipe(b,prompt,wantedCuisine||'')-scoreRecipe(a,prompt,wantedCuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,1);
