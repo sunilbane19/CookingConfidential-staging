@@ -364,6 +364,7 @@ content.querySelector('#ccMenuDocument').addEventListener('click',e=>{
 });
 content.querySelector('#ccMenuEditorClose').onclick=()=>d.close();
  const buildWithAI=content.querySelector('#ccMenuBuildWithAI');
+ if(newMenu&&buildWithAI)buildWithAI.disabled=true;
  if(buildWithAI){
   buildWithAI.onclick=async()=>{
    try{
