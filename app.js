@@ -365,6 +365,41 @@ function renderFavourites(q=''){
 }
 async function ccMenuAction(action){try{if(!window.ccMenuEditor){await import('./menu-editor.js?v=1.9.36')}const m=window.ccMenuEditor;if(!m||typeof m[action]!=='function')throw new Error('Menu editor action unavailable');m[action]()}catch(e){console.error('Cooking Confidential menu action:',e);window.ccShowError?.(e.message||'Could not open menu editor','Menu editor')}}
 window.ccMenuAction=ccMenuAction;
+
+// Reliable delegated handling for menu-card actions, including cards re-rendered
+// after search/favourites navigation. This runs in capture phase so it does not
+// depend on MutationObserver timing in menu-editor.js.
+if(!window.__ccMenuCardActionsBound){
+ window.__ccMenuCardActionsBound=true;
+ content.addEventListener('click',async event=>{
+  const button=event.target.closest?.('[data-menu-action]');
+  if(!button||!content.contains(button))return;
+  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+  const id=Number(button.dataset.id);
+  const menu=(window.ccMenus||menus||[]).find(item=>Number(item.id)===id);
+  if(!menu)return window.ccShowError?.('This menu is no longer in the current list. Please refresh the menu list.','Menu unavailable');
+  const action=button.dataset.menuAction;
+  try{
+   if(!window.ccMenuEditor)await import('./menu-editor.js?v=1.9.42');
+   const editor=window.ccMenuEditor;
+   if(action==='open'||action==='edit')return await editor.openEditor(menu);
+   if(action==='print')return await editor.printMenu(menu);
+   if(action==='share')return await editor.shareMenu(menu);
+   if(action==='fav'){
+    button.disabled=true;
+    const next=!menu.is_favourite;
+    const result=await supabase.from('cc_menus').update({is_favourite:next}).eq('id',id).select('id,is_favourite').single();
+    if(result.error)throw result.error;
+    menu.is_favourite=Boolean(result.data?.is_favourite);
+    await loadMenus();
+    window.ccRenderMenus?.();
+   }
+  }catch(error){
+   console.error('Menu card action failed:',action,error);
+   window.ccShowError?.(error?.message||'The menu action could not be completed.','Menu action');
+  }finally{button.disabled=false}
+ },true);
+}
 function renderAll(q=''){
   const menuMatches=menus.filter(m=>menuMatchesSearch(m,q));
   const recipePagerHtml=recipePager();
