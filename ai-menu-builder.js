@@ -416,10 +416,13 @@ function mergeMenuBlocks(existingBlocks, additions){
  const headingAt=index=>{
   const html=String(blocks[index]?.html||'');
   const node=document.createElement('div');node.innerHTML=html;
-  const heading=node.querySelector('h1,h2,h3,h4,h5,h6');
-  if(!heading)return null;
-  const key=normCourse(heading.textContent||'');
-  return key||null;
+  // Existing manual headings are often bold/strong paragraphs rather than H-tags.
+  // Treat a block as a course heading only when its entire visible text is an exact course label.
+  const text=(node.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
+  if(!text||node.querySelector('a'))return null;
+  const key=normCourse(text);
+  const aliases={starter:['starter','starters','appetizer','appetisers','appetizers'],main:['main','mains','main course','main courses','entree','entrée'],dessert:['dessert','desserts','sweet','sweets','pudding'],soup:['soup','soups'],salad:['salad','salads'],side:['side','sides','accompaniment'],bread:['bread'],snack:['snack','snacks'],breakfast:['breakfast'],brunch:['brunch']};
+  return Object.entries(aliases).find(([k,values])=>k===key||values.includes(text))?.[0]||null;
  };
  const rank=key=>order[key]??80;
  for(const addition of [...additions].sort((a,b)=>rank(normCourse(a.course))-rank(normCourse(b.course)))){
