@@ -342,9 +342,12 @@ async function refineMenu(prompt){
     if(matches.length!==1)throw new Error(matches.length?'More than one dish matches “'+op.target+'”. Please specify its full name.':'I could not find “'+op.target+'” in the '+course.toLowerCase()+' section. Nothing has been changed.');
     const {d:oldDish,i}=matches[0];
     // Keep the old recipe ID excluded: replacement must never select the dish being replaced again.
-    const explicitCuisine=Object.keys(cuisineAliases).some(c=>new RegExp('\\\\b'+c+'\\\\b','i').test(prompt));
-    const enforceCuisine=Boolean(op.cuisine&&explicitCuisine);
-    const wantedCuisine=enforceCuisine?op.cuisine:(oldDish.cuisine||null);
+    // An explicit cuisine in the user's wording takes precedence over the old dish's cuisine,
+    // even if the language model omitted the cuisine field in its operation.
+    const promptCuisine=detectCuisine(prompt);
+    const explicitCuisine=Object.keys(cuisineAliases).find(c=>new RegExp('\\\\b'+c+'\\\\b','i').test(prompt))||promptCuisine;
+    const enforceCuisine=Boolean(explicitCuisine);
+    const wantedCuisine=enforceCuisine?(op.cuisine||explicitCuisine):(op.cuisine||oldDish.cuisine||null);
     const coursePool=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&dietOK(r,op.dietary));
     let picks=coursePool.filter(r=>!wantedCuisine||cuisineOK(r,wantedCuisine))
      .sort((a,b)=>scoreRecipe(b,prompt,wantedCuisine||'')-scoreRecipe(a,prompt,wantedCuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,1);
