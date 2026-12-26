@@ -657,8 +657,8 @@ function recipeRichHtml(value){
    }).join('')+'</ul>';
  }
  const raw=String(value);
- if(/<\\/?[a-z][^>]*>/i.test(raw))return cleanHtml(raw);
- return raw.split(/\\r?\\n/).map(line=>line.trim()?'<p>'+esc(line)+'</p>':'').join('');
+ if(/<\/?[a-z][^>]*>/i.test(raw))return cleanHtml(raw);
+ return raw.split(/\r?\n/).map(line=>line.trim()?'<p>'+esc(line)+'</p>':'').join('');
 }
 function buildRecipePdfPage(recipe,index,total){
  const page=document.createElement('div');
