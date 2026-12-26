@@ -719,7 +719,7 @@ async function generateMenuAndRecipesPdfFile(menu,content=null){
      first=false;y+=h;
    }
  };
- const menuNode=buildMenuPdfPage(menu,doc);
+ const menuNode=buildMenuPdfPage(menu,docData);
  try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    addCanvas(await html2canvas(menuNode,{backgroundColor:'#fff',scale:2,useCORS:true,logging:false,windowWidth:794}));
