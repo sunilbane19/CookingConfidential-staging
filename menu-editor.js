@@ -491,7 +491,7 @@ async function showOriginal(menu){
      return;
    }catch(e){return window.ccShowError(e.message||'Could not render the original DOCX.','Could not open original menu')}
  }
- if(/\\.(png|jpe?g|webp|gif)$/i.test(name)){d.querySelector('#ccMenuEditorContent').innerHTML='<button class="close" id="ccOriginalBack">×</button><div class="cc-menu-dialog-title"><p class="eyebrow">ORIGINAL MENU</p><h2>'+esc(name)+'</h2></div><div class="original-viewer"><img class="original-image" src="'+esc(url)+'" alt="Original menu"></div>';if(!d.open)d.showModal();d.querySelector('#ccOriginalBack').onclick=()=>openEditor(menu);return}
+ if(/\.(png|jpe?g|webp|gif)$/i.test(name)){d.querySelector('#ccMenuEditorContent').innerHTML='<button class="close" id="ccOriginalBack">×</button><div class="cc-menu-dialog-title"><p class="eyebrow">ORIGINAL MENU</p><h2>'+esc(name)+'</h2></div><div class="original-viewer"><img class="original-image" src="'+esc(url)+'" alt="Original menu"></div>';if(!d.open)d.showModal();d.querySelector('#ccOriginalBack').onclick=()=>openEditor(menu);return}
  if(lower.endsWith('.pdf')){d.querySelector('#ccMenuEditorContent').innerHTML='<button class="close" id="ccOriginalBack">×</button><p class="eyebrow">ORIGINAL MENU</p><h2>'+esc(name)+'</h2></div><iframe class="original-pdf" title="Original menu PDF" src="'+esc(url)+'"></iframe>';if(!d.open)d.showModal();d.querySelector('#ccOriginalBack').onclick=()=>openEditor(menu);return}
  d.querySelector('#ccMenuEditorContent').innerHTML='<button class="close" id="ccOriginalBack">×</button><p class="eyebrow">ORIGINAL MENU</p><h2>'+esc(name)+'</h2><p class="small-note">Original uploaded file — retained unchanged.</p><p><a class="primary" href="'+esc(url)+'" target="_blank" rel="noopener">Open original file</a></p>';d.showModal();d.querySelector('#ccOriginalBack').onclick=()=>openEditor(menu)
 }
@@ -665,8 +665,8 @@ async function showMenu(menu){
    return [...new Set(raw.map(x=>String(x||'').trim()).filter(Boolean))];
  };
  const plainDescription=value=>{
-   const node=document.createElement('div');node.innerHTML=String(value||'').replace(/<\\/?[a-z][^>]*>/gi,' ');
-   return (node.textContent||'').replace(/\\s+/g,' ').trim();
+   const node=document.createElement('div');node.innerHTML=String(value||'').replace(/<\/?[a-z][^>]*>/gi,' ');
+   return (node.textContent||'').replace(/\s+/g,' ').trim();
  };
  const enrichedBlocks=blocks.map(b=>{
    if(b.type==='divider')return b;
@@ -674,7 +674,7 @@ async function showMenu(menu){
    let id=Number(probe.querySelector('a[data-recipe-id]')?.dataset.recipeId||((probe.querySelector('a[href*="#recipe-"]')?.getAttribute('href')||'').match(/#recipe-(\\d+)/)||[])[1])||0;
    let item=menuItems.find(x=>Number(x.recipe_id)===id);
    if(!item){
-     const visible=(probe.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
+     const visible=(probe.textContent||'').replace(/\s+/g,' ').trim().toLowerCase();
      item=menuItems.find(x=>{
        const name=String(x.custom_label||recipeById.get(Number(x.recipe_id))?.name||'').trim().toLowerCase();
        return name&&(visible===name||visible.startsWith(name+' ')||visible.startsWith(name+' -'));
@@ -695,7 +695,7 @@ async function showMenu(menu){
    const html=cleanHtml(String(b.html||'')).replace(/↑\s*↓\s*×/g,'').trim();
    if(!html||/^<br\s*\/?\s*>$/i.test(html))return '';
    const probe=document.createElement('div');probe.innerHTML=html;
-   const label=(probe.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
+   const label=(probe.textContent||'').replace(/\s+/g,' ').trim().toLowerCase();
    const courseLabels=new Set(['starter','starters','appetizer','appetizers','appetiser','appetisers','main','mains','main course','main courses','entree','entrée','dessert','desserts','soup','soups','salad','salads','side','sides','bread','snack','snacks','breakfast','brunch']);
    const kind=courseLabels.has(label)&&!probe.querySelector('a')?'cc-menu-view-course':(probe.querySelector('a[data-recipe-id]')?'cc-menu-view-recipe':'');
    return '<div class="cc-menu-view-line '+kind+'">'+html+'</div>';
