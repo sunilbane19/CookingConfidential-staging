@@ -27,7 +27,7 @@ style.textContent = `
 #ccCookingHelpdesk .cc-help-reset{font:12px Arial,sans-serif;color:var(--muted,#766f67);background:transparent;border:0;text-decoration:underline;cursor:pointer}
 @media(max-width:600px){#ccCookingHelpdesk{right:8px;bottom:78px;width:calc(100vw - 16px);height:min(78dvh,700px)}#ccCookingHelpdeskLauncher{right:14px;bottom:78px}}
 `;
-style.textContent += "\n#ccCookingHelpdesk .cc-help-history-select{max-width:112px;min-width:92px;border:1px solid var(--line,#ddd5ca);border-radius:8px;background:#fffaf3;color:var(--ink,#28231f);padding:6px 5px;font:11px Arial,sans-serif}\n#ccCookingHelpdesk .cc-help-save{margin-left:8px;color:var(--accent,#9b4637)}\n#ccCookingHelpdesk .cc-help-tools{flex-wrap:wrap}\n@media(max-width:600px){#ccCookingHelpdesk .cc-help-history-select{max-width:90px}}\n";
+style.textContent += "\n#ccCookingHelpdesk .cc-help-minimize{border:1px solid var(--line,#ddd5ca);border-radius:8px;background:#fffaf3;color:var(--ink,#28231f);width:30px;height:30px;font:20px/1 Arial,sans-serif;cursor:pointer}#ccCookingHelpdesk .cc-help-minimize:hover{background:#eee5da}\n#ccCookingHelpdesk .cc-help-history-select{max-width:112px;min-width:92px;border:1px solid var(--line,#ddd5ca);border-radius:8px;background:#fffaf3;color:var(--ink,#28231f);padding:6px 5px;font:11px Arial,sans-serif}\n#ccCookingHelpdesk .cc-help-save{margin-left:8px;color:var(--accent,#9b4637)}\n#ccCookingHelpdesk .cc-help-tools{flex-wrap:wrap}\n@media(max-width:600px){#ccCookingHelpdesk .cc-help-history-select{max-width:90px}}\n";
 document.head.append(style);
 
 const launcher=document.createElement('button');
