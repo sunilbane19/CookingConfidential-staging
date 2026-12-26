@@ -95,10 +95,10 @@ panel.querySelector('#ccHelpClose').addEventListener('click',close);
 panel.querySelector('#ccHelpExport').addEventListener('click',()=>{
  const rows=[...messages.querySelectorAll('.cc-help-msg')].map(el=>{
   const role=el.classList.contains('user')?'You':el.classList.contains('assistant')?'Cooking Assistant':'Note';
-  const copy=el.querySelector('.cc-help-copy');if(copy)copy.remove();
-  const content=el.textContent.trim();return content?'### '+role+'\\n\\n'+content:'';
+  const clean=el.cloneNode(true);const copy=clean.querySelector('.cc-help-copy');if(copy)copy.remove();
+  const content=clean.textContent.trim();return content?'### '+role+'\n\n'+content:'';
  }).filter(Boolean);
- const markdown='# Cooking Assistant chat\\n\\nExported: '+new Date().toLocaleString()+'\\n\\n'+rows.join('\\n\\n---\\n\\n');
+ const markdown='# Cooking Assistant chat\n\nExported: '+new Date().toLocaleString()+'\n\n'+rows.join('\n\n---\n\n');
  const blob=new Blob([markdown],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='cooking-assistant-chat-'+new Date().toISOString().slice(0,10)+'.md';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
