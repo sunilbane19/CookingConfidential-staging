@@ -42,7 +42,7 @@ document.body.append(launcher,panel);
 const messages=panel.querySelector('#ccHelpMessages'),input=panel.querySelector('#ccHelpInput'),form=panel.querySelector('#ccHelpForm'),send=panel.querySelector('#ccHelpSend'),currentLabel=panel.querySelector('#ccHelpCurrent');
 let history=[],busy=false,lastRecipeId=null;
 const chatStoreKey=()=>`cc_cooking_assistant_history_v1_${window.ccCurrentUserId||'guest'}`;
-let chats=[],activeChatId=null;
+let chats=[],activeChatId=null,chatScope=chatStoreKey();
 function persistChats(){try{localStorage.setItem(chatStoreKey(),JSON.stringify(chats.slice(0,40)));}catch(error){console.warn('Could not save Cooking Assistant history',error);}}
 function newChatRecord(){const c={id:crypto.randomUUID(),title:'New conversation',updatedAt:Date.now(),messages:[]};chats.unshift(c);activeChatId=c.id;history=[];persistChats();renderHistoryOptions();return c;}
 function renderHistoryOptions(){let select=panel.querySelector('#ccHelpHistorySelect');if(!select){select=document.createElement('select');select.id='ccHelpHistorySelect';select.className='cc-help-history-select';select.setAttribute('aria-label','Choose a previous chat');panel.querySelector('#ccHelpHistory').after(select);select.addEventListener('change',()=>{const c=chats.find(x=>x.id===select.value);if(c)renderSavedChat(c);});}select.innerHTML='<option value="">Recent chats</option>'+chats.map(c=>`<option value="${String(c.id).replace(/[^a-zA-Z0-9-]/g,'')}">${escapeAssistantHtml(c.title||'Conversation')}</option>`).join('');select.value=activeChatId||'';}
@@ -56,6 +56,7 @@ function currentRecipe(){
  return {id:r.id,name:r.name,cuisine:r.cuisine,course:r.course,description:r.description,ingredients:r.ingredients,method:r.method,personal_notes:r.personal_notes};
 }
 function syncRecipe(){
+ const nextScope=chatStoreKey();if(nextScope!==chatScope){chatScope=nextScope;loadChatStore();}
  const r=currentRecipe(),id=r?.id??null;
  if(id!==lastRecipeId){lastRecipeId=id;currentLabel.textContent=r?'Using current recipe: '+r.name+' — '+(r.cuisine||r.course||'CC recipe'):'No recipe selected — general cooking help is ready.';}
 }
