@@ -689,29 +689,39 @@ function buildRecipePdfPage(recipe,index,total){
  const foot=document.createElement('div');foot.textContent='Cooking Confidential · Good Food Well Remembered';foot.style.cssText='margin-top:38px;padding-top:10px;border-top:1px solid #ddd6ca;font:10px Arial,sans-serif;color:#888';page.appendChild(foot);
  return page;
 }
-async function generateMenuAndRecipesPdfFile(menu,content=null){
+async function generateMenuAndRecipesPdfFile(menu,content=null,onStage=()=>{}){
+ onStage('Reading the menu');
+ if(!menu?.id)throw new Error('The saved menu ID is missing.');
  const docData=content?.querySelector?await collectDocument():docFromMenu(menu);
+ if(!Array.isArray(docData?.blocks))throw new Error('The saved menu content could not be read.');
+ onStage('Loading linked recipes');
  const linked=await supabase.from('cc_menu_items').select('sort_order,custom_label,section,recipe_id').eq('menu_id',menu.id).order('sort_order');
  if(linked.error)throw new Error('Could not load the recipes linked to this menu: '+linked.error.message);
  const items=linked.data||[];
- const ids=[...new Set(items.map(x=>Number(x.recipe_id)).filter(Boolean))];
+ const ids=[...new Set(items.map(x=>Number(x.recipe_id)).filter(Number.isFinite))];
  let recipes=[];
  if(ids.length){
+   onStage('Loading recipe details');
    const result=await supabase.from('cc_recipes').select('*').in('id',ids);
    if(result.error)throw new Error('Could not load the linked recipe details: '+result.error.message);
    const byId=new Map((result.data||[]).map(r=>[Number(r.id),r]));
    recipes=items.map(item=>{const recipe=byId.get(Number(item.recipe_id));return recipe?{...recipe,name:item.custom_label||recipe.name}:null}).filter(Boolean);
+   if(recipes.length!==ids.length)throw new Error('Some linked recipes could not be found. Linked: '+ids.length+'; loaded: '+recipes.length+'.');
  }
+ onStage('Preparing PDF tools');
  const {jsPDF,html2canvas}=await menuPdfLibraries();
+ if(typeof jsPDF!=='function'||typeof html2canvas!=='function')throw new Error('The PDF libraries did not load correctly. Please check the browser connection and try again.');
  const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
  const margin=10,pageW=210,imageW=pageW-margin*2,imageH=277;
  const addCanvas=canvas=>{
+   if(!canvas||!canvas.width||!canvas.height)throw new Error('A PDF page was rendered as an empty image.');
    const slicePx=Math.max(1,Math.floor(canvas.width*(imageH/imageW)));
    let y=0,first=true;
    while(y<canvas.height){
      const h=Math.min(slicePx,canvas.height-y);
      const slice=document.createElement('canvas');slice.width=canvas.width;slice.height=h;
-     const ctx=slice.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,slice.width,slice.height);
+     const ctx=slice.getContext('2d');if(!ctx)throw new Error('Could not create the PDF page canvas.');
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,slice.width,slice.height);
      ctx.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
      if(!first)pdf.addPage();
      const renderedH=imageW*(h/canvas.width);
@@ -719,12 +729,14 @@ async function generateMenuAndRecipesPdfFile(menu,content=null){
      first=false;y+=h;
    }
  };
+ onStage('Rendering menu pages');
  const menuNode=buildMenuPdfPage(menu,docData);
  try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    addCanvas(await html2canvas(menuNode,{backgroundColor:'#fff',scale:2,useCORS:true,logging:false,windowWidth:794}));
  }finally{menuNode.remove()}
  for(let i=0;i<recipes.length;i++){
+   onStage('Rendering recipe '+(i+1)+' of '+recipes.length);
    const node=buildRecipePdfPage(recipes[i],i+1,recipes.length);
    try{
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -732,18 +744,25 @@ async function generateMenuAndRecipesPdfFile(menu,content=null){
      addCanvas(await html2canvas(node,{backgroundColor:'#fff',scale:2,useCORS:true,logging:false,windowWidth:794}));
    }finally{node.remove()}
  }
+ onStage('Finalising PDF');
  const safe=String(menu?.name||'Menu').replace(/[^a-z0-9]+/gi,'-').replace(/^-+|-+$/g,'')||'Menu';
  return new File([pdf.output('blob')],safe+'-menu-and-recipes.pdf',{type:'application/pdf'});
 }
 async function shareMenuWithRecipes(menu,content=null){
+ let stage='Starting PDF creation';
  try{
-   const file=await generateMenuAndRecipesPdfFile(menu,content);
+   const file=await generateMenuAndRecipesPdfFile(menu,content,value=>{stage=value});
    if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
      try{await navigator.share({title:(menu.name||'Menu')+' – Menu and Recipes',text:'Menu and its linked recipes from Cooking Confidential',files:[file]});return}
-     catch(error){if(error.name==='AbortError')return}
+     catch(error){if(error?.name==='AbortError')return;console.warn('Native sharing unavailable; showing PDF actions:',error)}
    }
    await showMenuShareReady(menu,file);
- }catch(error){console.error('Cooking Confidential menu and recipes PDF:',error);window.ccShowError(error.message||'Could not create the Menu & Recipes PDF.','PDF creation failed')}
+ }catch(error){
+   const detail=error?.message||String(error||'Unknown error');
+   const name=error?.name&&error.name!=='Error'?' ('+error.name+')':'';
+   console.error('Cooking Confidential menu and recipes PDF failed during '+stage+':',error);
+   window.ccShowError('Failed during: '+stage+'. '+detail+name,'PDF creation failed');
+ }
 }
 async function showMenuShareReady(menu,file){
  const existing=document.querySelector('#ccMenuShareDialog');if(existing)existing.remove();
@@ -892,7 +911,7 @@ async function showMenu(menu){
    return '<div class="cc-menu-view-line '+kind+'">'+html+'</div>';
  }).join('');
  const date=formatMenuDate(menu.menu_date||'');
- d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary cc-favourite-toggle" data-view-fav aria-label="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'" title="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'">'+(menu.is_favourite?'♥':'♡')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-print-recipes>Menu + Recipes PDF</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
+ d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary cc-favourite-toggle" data-view-fav aria-label="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'" title="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'">'+(menu.is_favourite?'♥':'♡')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-print-recipes>Menu + Recipes</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
  if(!d.isConnected)document.body.appendChild(d);
  d.querySelector('.cc-menu-view-close').onclick=()=>d.close();
  d.querySelector('[data-view-fav]').onclick=async()=>{
