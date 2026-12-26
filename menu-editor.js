@@ -29,6 +29,10 @@ const cleanHtml=(html='')=>{
     if(!allowed.has(n.tagName)){const f=document.createDocumentFragment();[...n.childNodes].forEach(x=>f.appendChild(walk(x)));return f}
     const el=document.createElement(n.tagName.toLowerCase());
     if(n.tagName==='A'&&n.getAttribute('href')){el.setAttribute('href',n.getAttribute('href'));el.setAttribute('target','_blank');el.setAttribute('rel','noopener noreferrer');if(n.dataset.recipeId)el.dataset.recipeId=n.dataset.recipeId}
+    /* Preserve only the presentation classes used by enriched recipe rows. cleanHtml otherwise strips these classes and collapses the metadata back into inline text. */
+    const safeClasses=new Set(['cc-menu-recipe-line','cc-menu-recipe-meta','cc-menu-recipe-description']);
+    const keptClasses=String(n.getAttribute('class')||'').split(/\\s+/).filter(x=>safeClasses.has(x));
+    if(keptClasses.length)el.setAttribute('class',keptClasses.join(' '));
     if(n.getAttribute('style')){const s=n.getAttribute('style').replace(/position|behavior|content|url\s*\(/gi,'');el.setAttribute('style',s)}
     if(n.tagName==='FONT'){if(n.getAttribute('face'))el.style.fontFamily=n.getAttribute('face');if(n.getAttribute('size')){const map={1:'12px',2:'14px',3:'16px',4:'18px',5:'22px',6:'26px',7:'30px'};el.style.fontSize=map[n.getAttribute('size')]||'16px'}}
     [...n.childNodes].forEach(x=>el.appendChild(walk(x)));return el
