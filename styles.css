@@ -610,6 +610,7 @@ dialog .dialog-card{box-sizing:border-box;max-width:100%;min-width:0;overflow-x:
   gap:10px!important;
   margin-top:26px!important;
 }
+#detailContent .cc-editor-actions > #ccGenericEditorShopping,
 #detailContent .cc-editor-actions > #ccGenericEditorCancel,
 #detailContent .cc-editor-actions > button[type="submit"]{
   box-sizing:border-box!important;
@@ -626,6 +627,7 @@ dialog .dialog-card{box-sizing:border-box;max-width:100%;min-width:0;overflow-x:
 }
 @media(max-width:760px){
  #detailContent .cc-editor-actions{flex-wrap:nowrap!important;gap:10px!important}
+ #detailContent .cc-editor-actions > #ccGenericEditorShopping,
  #detailContent .cc-editor-actions > #ccGenericEditorCancel,
  #detailContent .cc-editor-actions > button[type="submit"]{flex:0 0 52px!important}
 }
