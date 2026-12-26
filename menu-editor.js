@@ -687,6 +687,9 @@ function buildRecipePdfPage(recipe,index,total){
  addSection('Method',recipe.method);
  addSection('My notes',recipe.personal_notes||recipe.notes);
  const foot=document.createElement('div');foot.textContent='Cooking Confidential · Good Food Well Remembered';foot.style.cssText='margin-top:38px;padding-top:10px;border-top:1px solid #ddd6ca;font:10px Arial,sans-serif;color:#888';page.appendChild(foot);
+ // html2canvas clones the live document into an iframe; attach each recipe page first.
+ page.style.position='fixed';page.style.left='-10000px';page.style.top='0';page.style.zIndex='-1';
+ document.body.appendChild(page);
  return page;
 }
 async function generateMenuAndRecipesPdfFile(menu,content=null,onStage=()=>{}){
