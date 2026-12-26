@@ -624,10 +624,52 @@ async function showMenu(menu){
  const d=document.querySelector('#ccMenuViewDialog')||document.createElement('dialog');
  d.id='ccMenuViewDialog';d.className='cc-menu-view-dialog';
  const source=docFromMenu(menu);let blocks=Array.isArray(source.blocks)?source.blocks:[];
- if(!blocks.length&&menu.id){
-   const legacy=await supabase.from('cc_menu_items').select('sort_order,custom_label,section,recipe_id,cc_recipes(id,name)').eq('menu_id',menu.id).order('sort_order');
-   if(!legacy.error&&legacy.data?.length)blocks=legacy.data.map(x=>({type:'line',html:'<a href="#recipe-'+x.recipe_id+'" data-recipe-id="'+x.recipe_id+'">'+esc(x.custom_label||x.cc_recipes?.name||'Recipe')+'</a>'}));
+ // Use the relational menu-item list as the authoritative recipe-link index.
+ // This also repairs older/build-generated document lines that contain a name but no anchor.
+ let menuItems=[];
+ if(menu.id){
+   const linked=await supabase.from('cc_menu_items').select('sort_order,custom_label,section,recipe_id').eq('menu_id',menu.id).order('sort_order');
+   if(!linked.error)menuItems=linked.data||[];
  }
+ const recipeIds=[...new Set(menuItems.map(x=>Number(x.recipe_id)).filter(Boolean))];
+ let recipeById=new Map();
+ if(recipeIds.length){
+   const fetched=await supabase.from('cc_recipes').select('id,name,description,cuisine,country,region,diet,dietary_tags').in('id',recipeIds);
+   if(!fetched.error)recipeById=new Map((fetched.data||[]).map(r=>[Number(r.id),r]));
+ }
+ if(!blocks.length&&menuItems.length){
+   blocks=menuItems.map(x=>({type:'line',html:'<a href="#recipe-'+x.recipe_id+'" data-recipe-id="'+x.recipe_id+'">'+esc(x.custom_label||recipeById.get(Number(x.recipe_id))?.name||'Recipe')+'</a>'}));
+ }
+ const recipeTags=r=>{
+   const raw=[r?.diet,r?.dietary_tags].flatMap(v=>Array.isArray(v)?v:(v?[v]:[]));
+   return [...new Set(raw.map(x=>String(x||'').trim()).filter(Boolean))];
+ };
+ const plainDescription=value=>{
+   const node=document.createElement('div');node.innerHTML=String(value||'').replace(/<\\/?[a-z][^>]*>/gi,' ');
+   return (node.textContent||'').replace(/\\s+/g,' ').trim();
+ };
+ const enrichedBlocks=blocks.map(b=>{
+   if(b.type==='divider')return b;
+   const clean=cleanHtml(String(b.html||''));const probe=document.createElement('div');probe.innerHTML=clean;
+   let id=Number(probe.querySelector('a[data-recipe-id]')?.dataset.recipeId||((probe.querySelector('a[href*="#recipe-"]')?.getAttribute('href')||'').match(/#recipe-(\\d+)/)||[])[1])||0;
+   let item=menuItems.find(x=>Number(x.recipe_id)===id);
+   if(!item){
+     const visible=(probe.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
+     item=menuItems.find(x=>{
+       const name=String(x.custom_label||recipeById.get(Number(x.recipe_id))?.name||'').trim().toLowerCase();
+       return name&&visible===name;
+     });
+     if(item)id=Number(item.recipe_id);
+   }
+   const recipe=recipeById.get(id);if(!item||!recipe)return b;
+   const recipeName=String(item.custom_label||recipe.name||'Recipe');
+   const cuisine=String(recipe.cuisine||recipe.country||recipe.region||'').trim();
+   const tags=recipeTags(recipe);
+   const meta=[...(cuisine?[cuisine]:[]),...tags].map(v=>'<span>'+esc(v)+'</span>').join('');
+   const description=plainDescription(recipe.description);
+   return {type:'line',html:'<p class="cc-menu-recipe-line"><a href="#recipe-'+id+'" data-recipe-id="'+id+'">'+esc(recipeName)+'</a>'+(meta?'<span class="cc-menu-recipe-meta">'+meta+'</span>':'')+(description?'<span class="cc-menu-recipe-description">'+esc(description)+'</span>':'')+'</p>'};
+ });
+ blocks=enrichedBlocks;
  const body=blocks.map(b=>{
    if(b.type==='divider')return '<hr class="cc-menu-view-divider">';
    const html=cleanHtml(String(b.html||'')).replace(/↑\s*↓\s*×/g,'').trim();
