@@ -2,7 +2,7 @@ import { supabase } from './auth-client.js?v=1.0.2';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=s=>String(s??'').trim();
-let recipes=[],dialog=null,state={prompt:'',menu:null,history:[],busy:false};
+let recipes=[],dialog=null,state={prompt:'',menu:null,history:[],busy:false,baseMenu:null};
 
 function addStyles(){
  if(document.querySelector('#ccAiMenuStyles'))return;
@@ -43,9 +43,9 @@ function renderDialog(){
  dialog=document.querySelector('#ccAiMenuDialog');
  if(!dialog){dialog=document.createElement('dialog');dialog.id='ccAiMenuDialog';document.body.appendChild(dialog)}
  dialog.innerHTML=`<div class="cc-ai-menu-shell">
-  <div class="cc-ai-menu-head"><div><p class="eyebrow">COOKING CONFIDENTIAL · MENU BUILDER</p><h2>Build a menu</h2><p class="small-note"></p></div><button class="cc-ai-menu-close" type="button" aria-label="Close">×</button></div>
+  <div class="cc-ai-menu-head"><div><p class="eyebrow">COOKING CONFIDENTIAL · MENU BUILDER</p><h2>${state.baseMenu?`Add to ${esc(state.baseMenu.name)}`:"Build a menu"}</h2><p class="small-note"></p></div><button class="cc-ai-menu-close" type="button" aria-label="Close">×</button></div>
   <label for="ccAiMenuPrompt"><strong>What would you like to serve?</strong></label>
-  <textarea id="ccAiMenuPrompt" class="cc-ai-menu-prompt" placeholder="e.g. 1 starter, 2 mains (one vegetarian and one non-vegetarian), and 1 dessert. Indian cuisine."></textarea>
+  <textarea id="ccAiMenuPrompt" class="cc-ai-menu-prompt" placeholder="${state.baseMenu?"e.g. Add 2 more starters and 1 dessert. Keep the existing menu unchanged.":"e.g. 1 starter, 2 mains (one vegetarian and one non-vegetarian), and 1 dessert. Indian cuisine."}"></textarea>
   <div class="cc-ai-menu-meta">
    <label>Menu name<input id="ccAiMenuName" placeholder="Suggested after menu is built"></label>
    <label>Date<input id="ccAiMenuDate" type="date"></label>
@@ -56,7 +56,7 @@ function renderDialog(){
   <div id="ccAiMenuRefine" hidden>
    <label for="ccAiMenuFollowup"><strong>Refine this menu</strong></label>
    <textarea id="ccAiMenuFollowup" class="cc-ai-menu-prompt" style="min-height:68px" placeholder="e.g. Replace the starter with another recipe from my collection."></textarea>
-   <div class="cc-ai-menu-controls"><button class="secondary" id="ccAiMenuRevise" type="button">Update menu</button><button class="primary" id="ccAiMenuSave" type="button">Save menu to CC</button></div>
+   <div class="cc-ai-menu-controls"><button class="secondary" id="ccAiMenuRevise" type="button">Update menu</button><button class="primary" id="ccAiMenuSave" type="button">${state.baseMenu?"Append to existing menu":"Save menu to CC"}</button></div>
   </div>
   <div id="ccAiMenuChat" class="cc-ai-menu-chat"></div>
  </div>`;
@@ -166,7 +166,7 @@ function inferMenuRequest(prompt){
  return {courses,cuisine,guests,vegetarian:/\b(?:vegetarian|veggie|meat.?free)\b/.test(p)&&! /\bnon.?vegetarian|non.?veg\b/.test(p),nonVegetarian:/\bnon.?vegetarian|non.?veg\b/.test(p)};
 }
 async function buildMenu(prompt){
- const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'interpret',prompt}});
+ const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'interpret',prompt,feature:state.baseMenu?'menu_builder_append':'menu_builder'}});
  if(error)throw new Error(data?.error||error.context?.error||error.message||'The menu interpreter is temporarily unavailable. Please try again.');
  if(data?.error)throw new Error(data.error);
  const intent=data?.intent;
@@ -175,7 +175,7 @@ async function buildMenu(prompt){
  const cuisine=String(intent.cuisine||'').toLowerCase();
  const alternateCuisines=intent.allow_cuisine_fallback?(intent.alternate_cuisines||[]).map(x=>String(x).toLowerCase()):[];
  let usedFallbackCuisine=false;
- const used=new Set(),sections=[];
+ const used=new Set((state.baseMenu?.recipeIds||[]).map(Number)),sections=[];
  const includes=(intent.include_dietary||[]).map(x=>String(x).toLowerCase());
  const excludes=(intent.exclude_dietary||[]).map(x=>String(x).toLowerCase());
  const constraints=(intent.constraints||[]).join(' ').toLowerCase();
@@ -250,8 +250,8 @@ async function buildMenu(prompt){
   chosen.forEach(r=>used.add(Number(r.id)));
   sections.push({course:courseName,dishes:chosen.map(r=>({name:r.name,source:'library',recipe_id:Number(r.id),cuisine:clean(r.cuisine||r.country||r.region),dietary_tags:tagList(r),description:plainText(r.description)}))});
  }
- const name=dialog.querySelector('#ccAiMenuName').value.trim()||(cuisine?cuisine.charAt(0).toUpperCase()+cuisine.slice(1)+' ':'')+'Menu';
- return {name,cuisine:usedFallbackCuisine?'mixed':cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
+ const name=state.baseMenu?.name||dialog.querySelector('#ccAiMenuName').value.trim()||(cuisine?cuisine.charAt(0).toUpperCase()+cuisine.slice(1)+' ':'')+'Menu';
+ return {name,cuisine:usedFallbackCuisine?'mixed':cuisine,occasion:intent.occasion||null,notes:'All dishes are selected from your Cooking Confidential recipe collection.',guest_count:Number(state.baseMenu?.guest_count)||Number(intent.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null,sections};
 }
 
 function menuMarkup(menu){
@@ -278,7 +278,7 @@ async function loadRecipes(){
 }
 
 async function refineMenu(prompt){
- const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'refine_interpret',prompt,current_menu:state.menu,history:state.history}});
+ const {data,error}=await supabase.functions.invoke('cc-menu-builder-staging',{body:{mode:'refine_interpret',prompt,current_menu:state.menu,history:state.history,feature:state.baseMenu?'menu_builder_append':'menu_builder'}});
  if(error)throw new Error(data?.error||error.context?.error||error.message||'The menu interpreter is temporarily unavailable.');
  if(data?.error)throw new Error(data.error);
  if(data?.needs_clarification)throw new Error(data.clarification_question||'Could you clarify the change you want?');
@@ -409,34 +409,56 @@ async function generate(isRevision){
 }
 async function saveMenu(){
  if(!state.menu)return;
- const name=clean(dialog.querySelector('#ccAiMenuName').value)||clean(state.menu.name)||'New menu';
- const date=dialog.querySelector('#ccAiMenuDate').value||null;
- const guests=Number(dialog.querySelector('#ccAiMenuGuests').value)||null;
+ const name=state.baseMenu?.name||clean(dialog.querySelector('#ccAiMenuName').value)||clean(state.menu.name)||'New menu';
+ const date=state.baseMenu?.menu_date||dialog.querySelector('#ccAiMenuDate').value||null;
+ const guests=Number(state.baseMenu?.guest_count)||Number(dialog.querySelector('#ccAiMenuGuests').value)||null;
  const {data:{user}}=await supabase.auth.getUser();
  if(!user)return window.ccShowError?.('Please sign in again.','Sign-in required');
- setBusy(true,'Saving menu…');
+ setBusy(true,state.baseMenu?'Appending recipes to your existing menu…':'Saving menu…');
  try{
-  const blocks=[],menuRows=[];let order=0;
+  const newBlocks=[],menuRows=[];let order=0;
+  const baseIds=new Set((state.baseMenu?.recipeIds||[]).map(Number));
   for(const section of state.menu.sections){
-   blocks.push({type:'line',html:'<h3>'+esc(section.course)+'</h3>'});
-   for(const dish of section.dishes||[]){
+   const dishes=(section.dishes||[]).filter(d=>!baseIds.has(Number(d.recipe_id)));
+   if(!dishes.length)continue;
+   newBlocks.push({type:'line',html:'<h3>'+esc(section.course)+'</h3>'});
+   for(const dish of dishes){
     const recipeId=Number(dish.recipe_id);
     if(!recipeId||!recipes.some(r=>Number(r.id)===recipeId))throw new Error('A menu dish is not linked to a recipe in your CC collection: '+clean(dish.name));
-    blocks.push({type:'line',html:'<p><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a></p>'});
+    newBlocks.push({type:'line',html:'<p><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a></p>'});
     menuRows.push({recipe_id:recipeId,section:section.course,sort_order:order++,custom_label:null});
    }
   }
-  const documentData={version:1,blocks};
-  const menuPayload={name,menu_date:date,guest_count:guests,occasion:clean(state.menu.occasion)||null,notes:clean(state.menu.notes)||null,content:JSON.stringify(documentData),document:documentData,visibility:'private',created_by:user.id,status:'published',menu_type:'recipe'};
-  const created=await supabase.from('cc_menus').insert(menuPayload).select('id').single();
-  if(created.error)throw new Error('Could not save menu: '+created.error.message);
-  const menuId=Number(created.data.id);
-  const links=await supabase.from('cc_menu_items').insert(menuRows.map(r=>({...r,menu_id:menuId})));
-  if(links.error){await supabase.from('cc_menus').delete().eq('id',menuId);throw new Error('Menu was created but its recipe links could not be saved: '+links.error.message)}
-  await window.ccReloadMenus?.();dialog.close();
-  window.ccMenuEditor?.showMenu?.({id:menuId,name,menu_date:date,occasion:state.menu.occasion||null,guest_count:guests,document:documentData,content:JSON.stringify(documentData)});
+  if(!menuRows.length)throw new Error('There are no new recipes to append. Please build at least one additional dish.');
+  if(state.baseMenu?.id){
+   const menuId=Number(state.baseMenu.id);
+   const current=state.baseMenu.document||{version:1,blocks:[]};
+   const combined={version:1,blocks:[...(Array.isArray(current.blocks)?current.blocks:[]),...newBlocks]};
+   const latest=await supabase.from('cc_menu_items').select('sort_order').eq('menu_id',menuId).order('sort_order',{ascending:false}).limit(1);
+   if(latest.error)throw new Error('Could not check existing menu order: '+latest.error.message);
+   const nextOrder=Number(latest.data?.[0]?.sort_order??-1)+1;
+   const links=await supabase.from('cc_menu_items').insert(menuRows.map((r,i)=>({...r,menu_id:menuId,sort_order:nextOrder+i})));
+   if(links.error)throw new Error('Could not append recipe links: '+links.error.message);
+   const updated=await supabase.from('cc_menus').update({name,menu_date:date,guest_count:guests,occasion:state.baseMenu.occasion||null,document:combined,content:JSON.stringify(combined)}).eq('id',menuId);
+   if(updated.error){
+    await supabase.from('cc_menu_items').delete().eq('menu_id',menuId).gte('sort_order',nextOrder);
+    throw new Error('Recipe links were added but the menu document could not be updated: '+updated.error.message);
+   }
+   await window.ccReloadMenus?.();dialog.close();
+   window.ccMenuEditor?.showMenu?.({id:menuId,name,menu_date:date,occasion:state.baseMenu.occasion||null,guest_count:guests,document:combined,content:JSON.stringify(combined)});
+  }else{
+   const documentData={version:1,blocks:newBlocks};
+   const menuPayload={name,menu_date:date,guest_count:guests,occasion:clean(state.menu.occasion)||null,notes:clean(state.menu.notes)||null,content:JSON.stringify(documentData),document:documentData,visibility:'private',created_by:user.id,status:'published',menu_type:'recipe'};
+   const created=await supabase.from('cc_menus').insert(menuPayload).select('id').single();
+   if(created.error)throw new Error('Could not save menu: '+created.error.message);
+   const menuId=Number(created.data.id);
+   const links=await supabase.from('cc_menu_items').insert(menuRows.map(r=>({...r,menu_id:menuId})));
+   if(links.error){await supabase.from('cc_menus').delete().eq('id',menuId);throw new Error('Menu was created but its recipe links could not be saved: '+links.error.message)}
+   await window.ccReloadMenus?.();dialog.close();
+   window.ccMenuEditor?.showMenu?.({id:menuId,name,menu_date:date,occasion:state.menu.occasion||null,guest_count:guests,document:documentData,content:JSON.stringify(documentData)});
+  }
  }catch(error){window.ccShowError?.(error.message||'Could not save menu.','Menu save failed')}
  finally{setBusy(false,'')}
 }
-window.ccOpenAiMenuBuilder=async()=>{state={prompt:'',menu:null,history:[],busy:false};try{await loadRecipes();renderDialog()}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
+window.ccOpenAiMenuBuilder=async(baseMenu=null)=>{state={prompt:'',menu:null,history:[],busy:false,baseMenu:baseMenu?JSON.parse(JSON.stringify(baseMenu)):null};try{await loadRecipes();renderDialog();if(state.baseMenu){dialog.querySelector('#ccAiMenuName').value=state.baseMenu.name||'';dialog.querySelector('#ccAiMenuDate').value=state.baseMenu.menu_date||'';dialog.querySelector('#ccAiMenuGuests').value=state.baseMenu.guest_count||'';dialog.querySelector('#ccAiMenuName').disabled=true;dialog.querySelector('#ccAiMenuDate').disabled=true;dialog.querySelector('#ccAiMenuGuests').disabled=true;}}catch(e){window.ccShowError?.(e.message,'Could not load recipe collection')}};
 addStyles();
