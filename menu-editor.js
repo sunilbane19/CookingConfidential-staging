@@ -755,10 +755,7 @@ async function shareMenuWithRecipes(menu,content=null){
  let stage='Starting PDF creation';
  try{
    const file=await generateMenuAndRecipesPdfFile(menu,content,value=>{stage=value});
-   if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-     try{await navigator.share({title:(menu.name||'Menu')+' – Menu and Recipes',text:'Menu and its linked recipes from Cooking Confidential',files:[file]});return}
-     catch(error){if(error?.name==='AbortError')return;console.warn('Native sharing unavailable; showing PDF actions:',error)}
-   }
+   // Do not invoke the operating-system share sheet. Let the user preview in-browser or download.
    await showMenuShareReady(menu,file);
  }catch(error){
    const detail=error?.message||String(error||'Unknown error');
@@ -769,17 +766,13 @@ async function shareMenuWithRecipes(menu,content=null){
 }
 async function showMenuShareReady(menu,file){
  const existing=document.querySelector('#ccMenuShareDialog');if(existing)existing.remove();
+ const url=URL.createObjectURL(file);
  const d=document.createElement('dialog');d.id='ccMenuShareDialog';
- d.innerHTML='<div class="cc-confirm-card"><button class="close" type="button" id="ccMenuShareClose">×</button><p class="eyebrow">COOKING CONFIDENTIAL</p><h2>PDF ready</h2><p>The menu has been formatted as a PDF.</p><div class="cc-confirm-actions"><button type="button" class="secondary" id="ccMenuShareCancel">Cancel</button><button type="button" class="primary" id="ccMenuShareNow">Share PDF</button></div></div>';
+ d.style.cssText='width:min(960px,calc(100vw - 28px));max-width:960px;height:min(88vh,900px);max-height:88vh;padding:0;border:0;border-radius:16px;background:#fff;box-shadow:0 18px 60px rgba(30,20,10,.25);';
+ d.innerHTML='<div style="height:100%;display:flex;flex-direction:column;background:#fff;border-radius:16px;overflow:hidden"><div style="display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid #ddd6ca;flex-wrap:wrap"><div style="flex:1;min-width:180px"><p class="eyebrow" style="margin:0 0 4px">COOKING CONFIDENTIAL</p><h2 style="font:normal 22px Georgia,serif;margin:0">Menu + Recipes</h2></div><a class="secondary" id="ccMenuPdfOpen" href="'+url+'" target="_blank" rel="noopener" style="text-decoration:none;padding:10px 14px;border-radius:8px">Open in browser tab ↗</a><a class="primary" id="ccMenuPdfDownload" href="'+url+'" download="'+String(file.name).replace(/["<>]/g,'')+'" style="text-decoration:none;padding:10px 14px;border-radius:8px">Download</a><button class="close" type="button" id="ccMenuShareClose" aria-label="Close">×</button></div><iframe title="Menu and linked recipes PDF preview" src="'+url+'" style="display:block;flex:1;width:100%;min-height:300px;border:0;background:#f3f1ed"></iframe></div>';
  document.body.appendChild(d);
- const close=()=>{try{d.close()}catch{};d.remove()};
- d.querySelector('#ccMenuShareClose').onclick=close;d.querySelector('#ccMenuShareCancel').onclick=close;
- d.querySelector('#ccMenuShareNow').onclick=async()=>{
-   try{
-     if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({title:menu.name||'Cooking Confidential menu',files:[file]});close();return}
-     const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);close();
-   }catch(e){if(e.name!=='AbortError')window.ccShowError(e.message||'Could not share PDF.','Could not share PDF')}
- };
+ const close=()=>{try{d.close()}catch{};d.remove();setTimeout(()=>URL.revokeObjectURL(url),600000)};
+ d.querySelector('#ccMenuShareClose').onclick=close;
  d.addEventListener('cancel',close,{once:true});d.showModal();
 }
 async function shareMenu(menu,content=null){
