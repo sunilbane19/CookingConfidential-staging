@@ -49,17 +49,24 @@ function escapeAssistantHtml(value){
  return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 function formatAssistantAnswer(value){
- const safe=escapeAssistantHtml(value).replace(/\r/g,'');
- return safe.split('\n').map(line=>{
+ let safe=escapeAssistantHtml(value).replace(/\r/g,'');
+ // Models sometimes return labelled sections in one paragraph, separated by spaced hyphens.
+ // Turn those separators into real lines before formatting.
+ safe=safe.replace(/\s+-\s+(?=(?:\*\*)?[A-Z][A-Za-z0-9 &/()'-]{1,48}(?:\*\*)?:)/g,'\n');
+ const lines=safe.split('\n'),out=[];
+ for(let line of lines){
   const trimmed=line.trim();
-  if(!trimmed)return '';
-  if(/^\|?\s*:?-{3,}/.test(trimmed))return '';
-  if(trimmed.startsWith('|')&&trimmed.endsWith('|'))return '<p>'+trimmed.slice(1,-1).split('|').map(cell=>cell.trim()).join(' · ')+'</p>';
+  if(!trimmed)continue;
+  if(/^\|?\s*:?-{3,}/.test(trimmed))continue;
+  if(trimmed.startsWith('|')&&trimmed.endsWith('|')){out.push('<p>'+trimmed.slice(1,-1).split('|').map(cell=>cell.trim()).join(' · ')+'</p>');continue}
   let html=trimmed.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
-  if(/^[-•]\s+/.test(html))return '<div class="cc-help-answer-bullet">• '+html.replace(/^[-•]\s+/,'')+'</div>';
-  if(/^\d+[.)]\s+/.test(html))return '<div class="cc-help-answer-step">'+html+'</div>';
-  return '<p>'+html+'</p>';
- }).join('');
+  if(/^[-•]\s+/.test(html)){out.push('<div class="cc-help-answer-bullet">• '+html.replace(/^[-•]\s+/,'')+'</div>');continue}
+  if(/^\d+[.)]\s+/.test(html)){out.push('<div class="cc-help-answer-step">'+html+'</div>');continue}
+  // A short "Label:" at the start of a line is a subsection heading.
+  html=html.replace(/^([^:]{2,48}:)\s*/,'<strong>$1</strong> ');
+  out.push('<p>'+html+'</p>');
+ }
+ return out.join('');
 }
 function addMessage(role,content){
  const el=document.createElement('div');el.className='cc-help-msg '+role;
