@@ -648,7 +648,7 @@ async function showMenu(menu){
  const documentRecipeIds=blocks.flatMap(b=>{
    if(b.type==='divider')return [];
    const node=document.createElement('div');node.innerHTML=String(b.html||'');
-   return [...node.querySelectorAll('a[data-recipe-id],a[href*="#recipe-"]')].map(a=>Number(a.dataset.recipeId||((a.getAttribute('href')||'').match(/#recipe-(\\d+)/)||[])[1])).filter(Boolean);
+   return [...node.querySelectorAll('a[data-recipe-id],a[href*="#recipe-"]')].map(a=>Number(a.dataset.recipeId||((a.getAttribute('href')||'').match(/#recipe-(\d+)/)||[])[1])).filter(Boolean);
  });
  for(const id of documentRecipeIds)if(!menuItems.some(x=>Number(x.recipe_id)===id))menuItems.push({recipe_id:id,custom_label:null,section:null,sort_order:menuItems.length});
  const recipeIds=[...new Set(menuItems.map(x=>Number(x.recipe_id)).filter(Boolean))];
@@ -671,7 +671,7 @@ async function showMenu(menu){
  const enrichedBlocks=blocks.map(b=>{
    if(b.type==='divider')return b;
    const clean=cleanHtml(String(b.html||''));const probe=document.createElement('div');probe.innerHTML=clean;
-   let id=Number(probe.querySelector('a[data-recipe-id]')?.dataset.recipeId||((probe.querySelector('a[href*="#recipe-"]')?.getAttribute('href')||'').match(/#recipe-(\\d+)/)||[])[1])||0;
+   let id=Number(probe.querySelector('a[data-recipe-id]')?.dataset.recipeId||((probe.querySelector('a[href*="#recipe-"]')?.getAttribute('href')||'').match(/#recipe-(\d+)/)||[])[1])||0;
    let item=menuItems.find(x=>Number(x.recipe_id)===id);
    if(!item){
      const visible=(probe.textContent||'').replace(/\s+/g,' ').trim().toLowerCase();
