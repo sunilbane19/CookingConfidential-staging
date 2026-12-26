@@ -643,6 +643,108 @@ async function generateMenuPdfFile(menu,content=null){
    return new File([pdf.output('blob')],safe+'.pdf',{type:'application/pdf'});
  }finally{node.remove()}
 }
+function recipeRichHtml(value){
+ if(value==null)return '';
+ if(typeof value==='object'&&!Array.isArray(value)){
+   if(typeof value.html==='string')return cleanHtml(value.html);
+   if(typeof value.text==='string')return '<p>'+esc(value.text)+'</p>';
+   return '<p>'+esc(JSON.stringify(value))+'</p>';
+ }
+ if(Array.isArray(value)){
+   return '<ul>'+value.map(item=>{
+     const line=typeof item==='string'?item:[item?.quantity,item?.unit,item?.name].filter(Boolean).join(' ');
+     return line?'<li>'+esc(line)+'</li>':'';
+   }).join('')+'</ul>';
+ }
+ const raw=String(value);
+ if(/<\\/?[a-z][^>]*>/i.test(raw))return cleanHtml(raw);
+ return raw.split(/\\r?\\n/).map(line=>line.trim()?'<p>'+esc(line)+'</p>':'').join('');
+}
+function buildRecipePdfPage(recipe,index,total){
+ const page=document.createElement('div');
+ page.style.cssText='width:794px;min-height:1123px;box-sizing:border-box;padding:38px 48px 48px;background:#fff;color:#24231f;font-family:Georgia,"Times New Roman",serif;';
+ const brand=document.createElement('div');
+ brand.style.cssText='display:flex;align-items:center;gap:10px;border-bottom:1px solid #ddd6ca;padding-bottom:14px;font:13px Arial,sans-serif;color:#555;margin-bottom:30px;';
+ brand.innerHTML='<span style="width:30px;height:30px;border:1px solid #9b3f2f;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#9b3f2f;font-size:10px;font-weight:bold">CC</span><strong>Cooking Confidential</strong><span style="margin-left:auto;color:#9b3f2f;letter-spacing:2px;font-size:10px">RECIPE '+index+' / '+total+'</span>';
+ page.appendChild(brand);
+ const h=document.createElement('h1');h.textContent=recipe.name||'Untitled recipe';h.style.cssText='font:normal 34px/1.15 Georgia,serif;margin:0 0 10px;color:#24231f;';page.appendChild(h);
+ const meta=[recipe.cuisine,recipe.course,recipe.recipe_type].filter(Boolean).join(' · ');
+ if(meta){const m=document.createElement('div');m.textContent=meta;m.style.cssText='font:12px Arial,sans-serif;color:#777;margin-bottom:10px';page.appendChild(m)}
+ const tags=[recipe.diet,recipe.dietary_tags,recipe.free_from,recipe.lifestyle].flatMap(v=>Array.isArray(v)?v:(v?[v]:[])).map(v=>String(v||'').trim()).filter(Boolean);
+ if(tags.length){const t=document.createElement('div');t.textContent=[...new Set(tags)].join(' · ');t.style.cssText='font:10px Arial,sans-serif;color:#655b50;background:#f2eee7;border-radius:12px;padding:6px 10px;display:inline-block;margin:0 0 20px';page.appendChild(t)}
+ const addSection=(label,value)=>{
+   const html=recipeRichHtml(value);if(!html.trim())return;
+   const section=document.createElement('section');section.style.cssText='margin:18px 0 0;break-inside:auto;';
+   const title=document.createElement('h2');title.textContent=label;title.style.cssText='font:700 11px Arial,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#9b3f2f;border-bottom:1px solid #eee7df;padding-bottom:7px;margin:0 0 10px;';
+   const content=document.createElement('div');content.innerHTML=html;content.style.cssText='font:15px/1.55 Georgia,"Times New Roman",serif;color:#29231e;';
+   content.querySelectorAll('p').forEach(p=>{p.style.margin='0 0 8px'});
+   content.querySelectorAll('li').forEach(li=>{li.style.marginBottom='5px'});
+   content.querySelectorAll('ul,ol').forEach(list=>{list.style.paddingLeft='25px';list.style.margin='5px 0 12px'});
+   section.append(title,content);page.appendChild(section);
+ };
+ addSection('Description',recipe.description);
+ addSection('Ingredients',recipe.ingredients);
+ addSection('Method',recipe.method);
+ addSection('My notes',recipe.personal_notes||recipe.notes);
+ const foot=document.createElement('div');foot.textContent='Cooking Confidential · Good Food Well Remembered';foot.style.cssText='margin-top:38px;padding-top:10px;border-top:1px solid #ddd6ca;font:10px Arial,sans-serif;color:#888';page.appendChild(foot);
+ return page;
+}
+async function generateMenuAndRecipesPdfFile(menu,content=null){
+ const docData=content?.querySelector?await collectDocument():docFromMenu(menu);
+ const linked=await supabase.from('cc_menu_items').select('sort_order,custom_label,section,recipe_id').eq('menu_id',menu.id).order('sort_order');
+ if(linked.error)throw new Error('Could not load the recipes linked to this menu: '+linked.error.message);
+ const items=linked.data||[];
+ const ids=[...new Set(items.map(x=>Number(x.recipe_id)).filter(Boolean))];
+ let recipes=[];
+ if(ids.length){
+   const result=await supabase.from('cc_recipes').select('*').in('id',ids);
+   if(result.error)throw new Error('Could not load the linked recipe details: '+result.error.message);
+   const byId=new Map((result.data||[]).map(r=>[Number(r.id),r]));
+   recipes=items.map(item=>{const recipe=byId.get(Number(item.recipe_id));return recipe?{...recipe,name:item.custom_label||recipe.name}:null}).filter(Boolean);
+ }
+ const {jsPDF,html2canvas}=await menuPdfLibraries();
+ const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+ const margin=10,pageW=210,imageW=pageW-margin*2,imageH=277;
+ const addCanvas=canvas=>{
+   const slicePx=Math.max(1,Math.floor(canvas.width*(imageH/imageW)));
+   let y=0,first=true;
+   while(y<canvas.height){
+     const h=Math.min(slicePx,canvas.height-y);
+     const slice=document.createElement('canvas');slice.width=canvas.width;slice.height=h;
+     const ctx=slice.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,slice.width,slice.height);
+     ctx.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
+     if(!first)pdf.addPage();
+     const renderedH=imageW*(h/canvas.width);
+     pdf.addImage(slice.toDataURL('image/jpeg',0.92),'JPEG',margin,margin,imageW,renderedH,undefined,'FAST');
+     first=false;y+=h;
+   }
+ };
+ const menuNode=buildMenuPdfPage(menu,doc);
+ try{
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   addCanvas(await html2canvas(menuNode,{backgroundColor:'#fff',scale:2,useCORS:true,logging:false,windowWidth:794}));
+ }finally{menuNode.remove()}
+ for(let i=0;i<recipes.length;i++){
+   const node=buildRecipePdfPage(recipes[i],i+1,recipes.length);
+   try{
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     pdf.addPage();
+     addCanvas(await html2canvas(node,{backgroundColor:'#fff',scale:2,useCORS:true,logging:false,windowWidth:794}));
+   }finally{node.remove()}
+ }
+ const safe=String(menu?.name||'Menu').replace(/[^a-z0-9]+/gi,'-').replace(/^-+|-+$/g,'')||'Menu';
+ return new File([pdf.output('blob')],safe+'-menu-and-recipes.pdf',{type:'application/pdf'});
+}
+async function shareMenuWithRecipes(menu,content=null){
+ try{
+   const file=await generateMenuAndRecipesPdfFile(menu,content);
+   if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+     try{await navigator.share({title:(menu.name||'Menu')+' – Menu and Recipes',text:'Menu and its linked recipes from Cooking Confidential',files:[file]});return}
+     catch(error){if(error.name==='AbortError')return}
+   }
+   await showMenuShareReady(menu,file);
+ }catch(error){console.error('Cooking Confidential menu and recipes PDF:',error);window.ccShowError(error.message||'Could not create the Menu & Recipes PDF.','PDF creation failed')}
+}
 async function showMenuShareReady(menu,file){
  const existing=document.querySelector('#ccMenuShareDialog');if(existing)existing.remove();
  const d=document.createElement('dialog');d.id='ccMenuShareDialog';
@@ -790,7 +892,7 @@ async function showMenu(menu){
    return '<div class="cc-menu-view-line '+kind+'">'+html+'</div>';
  }).join('');
  const date=formatMenuDate(menu.menu_date||'');
- d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary cc-favourite-toggle" data-view-fav aria-label="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'" title="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'">'+(menu.is_favourite?'♥':'♡')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
+ d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary cc-favourite-toggle" data-view-fav aria-label="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'" title="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'">'+(menu.is_favourite?'♥':'♡')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-print-recipes>Menu + Recipes PDF</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
  if(!d.isConnected)document.body.appendChild(d);
  d.querySelector('.cc-menu-view-close').onclick=()=>d.close();
  d.querySelector('[data-view-fav]').onclick=async()=>{
@@ -805,6 +907,7 @@ async function showMenu(menu){
  };
  d.querySelector('[data-view-share]').onclick=()=>shareMenu(menu);
  d.querySelector('[data-view-print]').onclick=()=>printMenuDocument(menu);
+ d.querySelector('[data-view-print-recipes]').onclick=()=>shareMenuWithRecipes(menu);
  d.querySelector('[data-view-edit]').onclick=()=>{d.close();openEditor(menu)};
  d.querySelector('.cc-menu-view-body').querySelectorAll('a[data-recipe-id]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();const id=Number(link.dataset.recipeId);const recipeTab=window.open('about:blank','_blank');if(!recipeTab){window.ccShowError?.('Please allow pop-ups for Cooking Confidential to open a linked recipe in a new tab.','Pop-up blocked');return}if(window.ccOpenRecipePrintWindow)window.ccOpenRecipePrintWindow(id,recipeTab);else{recipeTab.close();window.ccShowError?.('The recipe viewer is still loading. Please try again.','Recipe viewer unavailable')}}));
  if(!d.open)d.showModal();
