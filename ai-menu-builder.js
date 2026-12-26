@@ -411,8 +411,26 @@ async function generate(isRevision){
  }catch(error){state.history.pop();setBusy(false,error.message||'Could not build menu.')}
 }
 function mergeMenuBlocks(existingBlocks, additions){
- const blocks=[...(Array.isArray(existingBlocks)?existingBlocks:[])];
  const order={breakfast:5,brunch:6,starter:10,soup:20,salad:30,main:40,side:50,bread:60,snack:70,dessert:90};
+ const headingKey=block=>{
+  const node=document.createElement('div');node.innerHTML=String(block?.html||'');
+  const text=(node.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
+  if(!text||node.querySelector('a'))return null;
+  const aliases={starter:['starter','starters','appetizer','appetisers','appetizers'],main:['main','mains','main course','main courses','entree','entrée'],dessert:['dessert','desserts','sweet','sweets','pudding'],soup:['soup','soups'],salad:['salad','salads'],side:['side','sides','accompaniment'],bread:['bread'],snack:['snack','snacks'],breakfast:['breakfast'],brunch:['brunch']};
+  return Object.entries(aliases).find(([key,values])=>key===normCourse(text)||values.includes(text))?.[0]||null;
+ };
+ // Repair earlier literal appends: collapse repeated course headings into one section,
+ // retaining every content block and sorting the sections into standard menu order.
+ const preamble=[],sections=new Map();let active=null;
+ for(const block of (Array.isArray(existingBlocks)?existingBlocks:[])){
+  const key=headingKey(block);
+  if(key){if(!sections.has(key))sections.set(key,[]);active=key;continue;}
+  if(active)sections.get(active).push(block);else preamble.push(block);
+ }
+ const blocks=[...preamble];
+ for(const [key,items] of [...sections.entries()].sort((a,b)=>(order[a[0]]??80)-(order[b[0]]??80))){
+  blocks.push({type:'line',html:'<h3>'+esc(courseLabel(key))+'</h3>'},...items);
+ }
  const headingAt=index=>{
   const html=String(blocks[index]?.html||'');
   const node=document.createElement('div');node.innerHTML=html;
