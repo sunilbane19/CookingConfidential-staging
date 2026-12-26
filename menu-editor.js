@@ -152,6 +152,12 @@ function styles(){
  .cc-menu-view-meta{font:13px/1.5 Georgia,serif;color:var(--muted)}
  .cc-menu-view-body{padding:28px 34px;flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;font:16px/1.6 Georgia,"Times New Roman",serif}
  .cc-menu-view-line{margin:0 0 12px;min-height:0;padding:0;border:0;line-height:1.55}
+ .cc-menu-view-course{margin:18px 0 8px;padding:10px 12px;background:#f8f4ed;border:1px solid #e7ded2;border-radius:9px;text-align:center;color:#9b3f2f;font:700 12px Arial,sans-serif;letter-spacing:1.5px;text-transform:uppercase}
+ .cc-menu-view-recipe{padding:13px 15px;margin:0 0 9px;border:1px solid #eee7df;border-radius:9px;background:#fff}
+ .cc-menu-view-recipe a[data-recipe-id]{color:#29231e;font:600 17px Georgia,"Times New Roman",serif;text-decoration:none}
+ .cc-menu-view-recipe .cc-menu-recipe-meta{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0}
+ .cc-menu-view-recipe .cc-menu-recipe-meta span{display:inline-block;background:#f2eee7;color:#655b50;border-radius:20px;padding:3px 8px;font:10px Arial,sans-serif;letter-spacing:.35px;text-transform:uppercase}
+ .cc-menu-view-recipe .cc-menu-recipe-description{display:block;margin:7px 0 0;color:#6d655d;font:13px/1.45 Arial,sans-serif}
  .cc-menu-view-line h1,.cc-menu-view-line h2,.cc-menu-view-line h3,.cc-menu-view-line h4{font-family:Georgia,serif;line-height:1.2;margin:12px 0 7px;text-align:center}
  .cc-menu-view-line ul,.cc-menu-view-line ol{padding-left:24px;margin:5px 0 12px}
  .cc-menu-view-divider{border:0;border-top:1px solid var(--line);margin:18px 0}
@@ -626,7 +632,11 @@ async function showMenu(menu){
    if(b.type==='divider')return '<hr class="cc-menu-view-divider">';
    const html=cleanHtml(String(b.html||'')).replace(/↑\s*↓\s*×/g,'').trim();
    if(!html||/^<br\s*\/?\s*>$/i.test(html))return '';
-   return '<div class="cc-menu-view-line">'+html+'</div>';
+   const probe=document.createElement('div');probe.innerHTML=html;
+   const label=(probe.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
+   const courseLabels=new Set(['starter','starters','appetizer','appetizers','appetiser','appetisers','main','mains','main course','main courses','entree','entrée','dessert','desserts','soup','soups','salad','salads','side','sides','bread','snack','snacks','breakfast','brunch']);
+   const kind=courseLabels.has(label)&&!probe.querySelector('a')?'cc-menu-view-course':(probe.querySelector('a[data-recipe-id]')?'cc-menu-view-recipe':'');
+   return '<div class="cc-menu-view-line '+kind+'">'+html+'</div>';
  }).join('');
  const date=formatMenuDate(menu.menu_date||'');
  d.innerHTML='<header class="cc-menu-view-head"><button type="button" class="cc-menu-view-close" aria-label="Close">×</button><p class="eyebrow">COOKING CONFIDENTIAL · MENU</p><h2>'+esc(menu.name||'Menu')+'</h2><div class="cc-menu-view-meta">'+(menu.occasion?esc(menu.occasion):'')+(menu.occasion&&date?' · ':'')+esc(date)+'</div></header><main class="cc-menu-view-body">'+(body||'<p class="small-note">This menu has no saved menu lines.</p>')+'</main><footer class="cc-menu-view-actions"><button type="button" class="secondary cc-favourite-toggle" data-view-fav aria-label="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'" title="'+(menu.is_favourite?'Remove from favourites':'Add to favourites')+'">'+(menu.is_favourite?'♥':'♡')+'</button><button type="button" class="secondary" data-view-share>Share</button><button type="button" class="secondary" data-view-print>Print</button><button type="button" class="primary" data-view-edit>Edit menu</button></footer>';
