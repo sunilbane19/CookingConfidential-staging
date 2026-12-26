@@ -27,7 +27,7 @@ style.textContent = `
 #ccCookingHelpdesk .cc-help-reset{font:12px Arial,sans-serif;color:var(--muted,#766f67);background:transparent;border:0;text-decoration:underline;cursor:pointer}
 @media(max-width:600px){#ccCookingHelpdesk{right:8px;bottom:78px;width:calc(100vw - 16px);height:min(78dvh,700px)}#ccCookingHelpdeskLauncher{right:14px;bottom:78px}}
 `;
-style.textContent += "\n#ccCookingHelpdesk .cc-help-minimize{border:1px solid var(--line,#ddd5ca);border-radius:8px;background:#fffaf3;color:var(--ink,#28231f);width:30px;height:30px;font:20px/1 Arial,sans-serif;cursor:pointer}#ccCookingHelpdesk .cc-help-minimize:hover{background:#eee5da}\n#ccCookingHelpdesk .cc-help-history-select{max-width:112px;min-width:92px;border:1px solid var(--line,#ddd5ca);border-radius:8px;background:#fffaf3;color:var(--ink,#28231f);padding:6px 5px;font:11px Arial,sans-serif}\n#ccCookingHelpdesk .cc-help-save{margin-left:8px;color:var(--accent,#9b4637)}\n#ccCookingHelpdesk .cc-help-tools{flex-wrap:wrap}\n@media(max-width:600px){#ccCookingHelpdesk .cc-help-history-select{max-width:90px}}\n";
+style.textContent += "\n#ccCookingHelpdesk .cc-help-history-select{max-width:112px;min-width:92px;border:1px solid var(--line,#ddd5ca);border-radius:8px;background:#fffaf3;color:var(--ink,#28231f);padding:6px 5px;font:11px Arial,sans-serif}\n#ccCookingHelpdesk .cc-help-save{margin-left:8px;color:var(--accent,#9b4637)}\n#ccCookingHelpdesk .cc-help-tools{flex-wrap:wrap}\n@media(max-width:600px){#ccCookingHelpdesk .cc-help-history-select{max-width:90px}}\n";
 document.head.append(style);
 
 const launcher=document.createElement('button');
@@ -35,7 +35,7 @@ launcher.id='ccCookingHelpdeskLauncher';launcher.type='button';launcher.textCont
 launcher.setAttribute('aria-label','Open Cooking Assistant');
 const panel=document.createElement('section');panel.id='ccCookingHelpdesk';panel.setAttribute('aria-label','Cooking Assistant');
 panel.innerHTML=`
- <header class="cc-help-head"><div><h2 class="cc-help-title">Cooking Assistant</h2><p class="cc-help-sub">Ask anything about cooking</p></div><div class="cc-help-tools"><button type="button" class="cc-help-tool" id="ccHelpHistory">History</button><button type="button" class="cc-help-tool" id="ccHelpExport" title="Download this conversation">Export chat</button><button type="button" class="cc-help-reset" id="ccHelpReset">New chat</button><button type="button" class="cc-help-minimize" id="ccHelpMinimize" aria-label="Minimise assistant" title="Minimise">—</button><button type="button" class="cc-help-close" id="ccHelpClose" aria-label="Close">×</button></div></header>
+ <header class="cc-help-head"><div><h2 class="cc-help-title">Cooking Assistant</h2><p class="cc-help-sub">Ask anything about cooking</p></div><div class="cc-help-tools"><button type="button" class="cc-help-tool" id="ccHelpHistory">History</button><button type="button" class="cc-help-tool" id="ccHelpExport" title="Download this conversation">Export chat</button><button type="button" class="cc-help-reset" id="ccHelpReset">New chat</button><button type="button" class="cc-help-close" id="ccHelpClose" aria-label="Close">×</button></div></header>
  <div class="cc-help-messages" id="ccHelpMessages" aria-live="polite"><div class="cc-help-msg assistant">Hello! I can help with cooking techniques, ingredients, substitutions and troubleshooting. Open a recipe and ask me about it, or ask a general cooking question.</div></div>
  <div><div class="cc-help-current" id="ccHelpCurrent">No recipe selected — general cooking help is ready.</div><form class="cc-help-compose" id="ccHelpForm"><textarea id="ccHelpInput" rows="2" maxlength="3000" placeholder="Ask a cooking question…" required></textarea><button class="cc-help-send" id="ccHelpSend" type="submit">Send</button></form></div>`;
 document.body.append(launcher,panel);
@@ -103,22 +103,16 @@ function addMessage(role,content){
 function open(){syncRecipe();panel.classList.add('open');launcher.style.display='none';input.focus();}
 function close(){panel.classList.remove('open');launcher.style.display='block';}
 launcher.addEventListener('click',open);
-panel.querySelector('#ccHelpClose').addEventListener('click',close);\npanel.querySelector('#ccHelpMinimize').addEventListener('click',close);
+panel.querySelector('#ccHelpClose').addEventListener('click',close);
 panel.querySelector('#ccHelpExport').addEventListener('click',()=>{
- const exportedAt=new Date();
- const cards=[...messages.querySelectorAll('.cc-help-msg')].map(el=>{
+ const rows=[...messages.querySelectorAll('.cc-help-msg')].map(el=>{
   const role=el.classList.contains('user')?'You':el.classList.contains('assistant')?'Cooking Assistant':'Note';
-  const clean=el.cloneNode(true);clean.querySelectorAll('.cc-help-copy').forEach(button=>button.remove());
-  const content=clean.textContent.trim();if(!content)return '';
-  const body=role==='Cooking Assistant'?formatAssistantAnswer(content):content.split(/\\n{2,}/).map(part=>'<p>'+escapeAssistantHtml(part).replace(/\\n/g,'<br>')+'</p>').join('');
-  return '<article class="message '+(role==='You'?'user':role==='Note'?'note':'assistant')+'"><div class="role">'+role+'</div><div class="body">'+body+'</div></article>';
+  const clean=el.cloneNode(true);const copy=clean.querySelector('.cc-help-copy');if(copy)copy.remove();
+  const content=clean.textContent.trim();return content?'### '+role+'\n\n'+content:'';
  }).filter(Boolean);
- const recipe=currentRecipe();
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cooking Assistant chat</title><style>'+
- 'body{margin:0;background:#f4f0e8;color:#29241f;font:15px/1.65 Arial,sans-serif}.wrap{max-width:850px;margin:40px auto;padding:0 24px}.top{background:#fffdf8;border:1px solid #e2dbd0;border-radius:16px;padding:26px 30px;margin-bottom:20px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#984635;font-weight:bold}h1{font:32px Georgia,serif;margin:8px 0}.meta{color:#746d65;font-size:13px}.message{background:#fffdf8;border:1px solid #e5ded4;border-radius:12px;padding:17px 20px;margin:14px 0;break-inside:avoid}.message.user{background:#f0e6dc}.message.note{background:transparent;border-style:dashed}.role{font-size:11px;text-transform:uppercase;letter-spacing:1.3px;color:#984635;font-weight:bold;margin-bottom:8px}.body p{margin:0 0 9px}.body p:last-child{margin-bottom:0}.body strong{font-weight:700}.body .cc-help-answer-bullet,.body .cc-help-answer-step{margin:5px 0}.body code{font-family:Consolas,monospace;background:#eee8df;padding:2px 5px;border-radius:4px}.footer{color:#827a70;font-size:12px;margin:24px 0}@media print{body{background:white}.wrap{margin:0 auto}.top,.message{box-shadow:none}}'+
- '</style></head><body><main class="wrap"><header class="top"><div class="eyebrow">Cooking Confidential</div><h1>Cooking Assistant chat</h1><div class="meta">Exported '+escapeAssistantHtml(exportedAt.toLocaleString())+(recipe?' · Current recipe: '+escapeAssistantHtml(recipe.name):'')+'</div></header>'+cards.join('')+'<div class="footer">Exported from Cooking Confidential · Good food. Well remembered.</div></main></body></html>';
- const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download='cooking-assistant-chat-'+exportedAt.toISOString().slice(0,10)+'.html';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const markdown='# Cooking Assistant chat\n\nExported: '+new Date().toLocaleString()+'\n\n'+rows.join('\n\n---\n\n');
+ const blob=new Blob([markdown],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download='cooking-assistant-chat-'+new Date().toISOString().slice(0,10)+'.md';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
 panel.querySelector('#ccHelpHistory').addEventListener('click',()=>panel.querySelector('#ccHelpHistorySelect')?.focus());
 panel.querySelector('#ccHelpReset').addEventListener('click',()=>{newChatRecord();messages.innerHTML='<div class="cc-help-msg assistant">New conversation. What would you like help with?</div>';syncRecipe();});
