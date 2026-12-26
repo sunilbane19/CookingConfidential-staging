@@ -631,6 +631,12 @@ async function showMenu(menu){
    const linked=await supabase.from('cc_menu_items').select('sort_order,custom_label,section,recipe_id').eq('menu_id',menu.id).order('sort_order');
    if(!linked.error)menuItems=linked.data||[];
  }
+ const documentRecipeIds=blocks.flatMap(b=>{
+   if(b.type==='divider')return [];
+   const node=document.createElement('div');node.innerHTML=String(b.html||'');
+   return [...node.querySelectorAll('a[data-recipe-id],a[href*="#recipe-"]')].map(a=>Number(a.dataset.recipeId||((a.getAttribute('href')||'').match(/#recipe-(\\d+)/)||[])[1])).filter(Boolean);
+ });
+ for(const id of documentRecipeIds)if(!menuItems.some(x=>Number(x.recipe_id)===id))menuItems.push({recipe_id:id,custom_label:null,section:null,sort_order:menuItems.length});
  const recipeIds=[...new Set(menuItems.map(x=>Number(x.recipe_id)).filter(Boolean))];
  let recipeById=new Map();
  if(recipeIds.length){
@@ -657,7 +663,7 @@ async function showMenu(menu){
      const visible=(probe.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();
      item=menuItems.find(x=>{
        const name=String(x.custom_label||recipeById.get(Number(x.recipe_id))?.name||'').trim().toLowerCase();
-       return name&&visible===name;
+       return name&&(visible===name||visible.startsWith(name+' ')||visible.startsWith(name+' -'));
      });
      if(item)id=Number(item.recipe_id);
    }
