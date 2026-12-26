@@ -87,6 +87,16 @@ function styles(){
  .cc-menu-recipe-meta{display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:10px;vertical-align:middle}
  .cc-menu-recipe-meta span{display:inline-block;background:#f2eee7;color:#655b50;border-radius:20px;padding:3px 7px;font:10px Arial,sans-serif;letter-spacing:.35px;text-transform:uppercase}
  .cc-menu-recipe-description{display:block;margin:6px 0 0;color:#6d655d;font:13px/1.45 Arial,sans-serif}
+ /* Keep recipe name, metadata and description on distinct readable lines. */
+ .cc-menu-document .cc-menu-block .cc-menu-recipe-line{display:block;margin:0;line-height:1.5}
+ .cc-menu-document .cc-menu-block .cc-menu-recipe-line>a[data-recipe-id]{display:inline-block;color:#8f3e30;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;font-weight:700}
+ .cc-menu-document .cc-menu-block .cc-menu-recipe-line>a[data-recipe-id]:hover{color:#63291f}
+ .cc-menu-document .cc-menu-block .cc-menu-recipe-meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0;vertical-align:baseline}
+ .cc-menu-document .cc-menu-block .cc-menu-recipe-description{display:block;margin:7px 0 0;color:#6d655d;font:13px/1.5 Arial,sans-serif;max-width:100%}
+ .cc-menu-view-body .cc-menu-recipe-line{display:block;margin:0 0 14px;line-height:1.5}
+ .cc-menu-view-body .cc-menu-recipe-line>a[data-recipe-id]{display:inline-block;color:#8f3e30;text-decoration:underline;text-underline-offset:3px;font-weight:700}
+ .cc-menu-view-body .cc-menu-recipe-meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
+ .cc-menu-view-body .cc-menu-recipe-description{display:block;margin:7px 0 0;color:#6d655d;font:13px/1.5 Arial,sans-serif}
  @media(max-width:760px){.cc-menu-actions-grid{justify-content:flex-start;gap:6px}.cc-menu-actions-grid button{flex:0 0 auto;min-width:94px;max-width:none;padding:9px 8px;font-size:11px}.cc-menu-document .cc-menu-block:has(> h3),.cc-menu-document .cc-menu-block:has(> h2){padding-right:96px}.cc-menu-document .cc-menu-block:has(a[data-recipe-id]){padding-right:96px}}
  #ccMenuConfirmDialog{border:0;border-radius:16px;padding:0;width:min(430px,92vw);background:transparent;box-shadow:0 18px 60px rgba(30,20,10,.22)}
  #ccMenuConfirmDialog::backdrop{background:rgba(35,28,22,.48)}
