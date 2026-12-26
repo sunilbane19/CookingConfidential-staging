@@ -119,7 +119,7 @@ panel.querySelector('#ccHelpHistory').addEventListener('click',()=>panel.querySe
 panel.querySelector('#ccHelpReset').addEventListener('click',()=>{newChatRecord();messages.innerHTML='<div class="cc-help-msg assistant">New conversation. What would you like help with?</div>';syncRecipe();});
 loadChatStore();
 const appPanel=document.querySelector('#appPanel');
-function updateVisibility(){const visible=appPanel&&!appPanel.hidden;launcher.style.display=visible&&!panel.classList.contains('open')?'block':'none';if(!visible)close();}
+function updateVisibility(){\n // The assistant is a global tool, not part of the library view. Keep its\n // launcher available on every authenticated screen, including recipe and menu dialogs.\n launcher.style.display=panel.classList.contains('open')?'none':'block';\n}
 // Native recipe dialogs occupy the browser top layer. Keep the assistant in
 // that same layer while a recipe is open so it remains visible and usable.
 const recipeDialog=document.querySelector('#detailDialog');
