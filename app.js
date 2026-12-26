@@ -606,6 +606,9 @@ search.oninput=()=>{
 };
 document.querySelectorAll('.tab').forEach(t=>t.onclick=async()=>{
   view=t.dataset.view;
+  // Close any menu overlay before switching library sections. Otherwise a previously
+  // opened menu preview/editor can remain above the newly rendered Recipes view.
+  ['ccMenuViewDialog','ccMenuEditorDialog'].forEach(id=>{const dialog=document.getElementById(id);if(dialog?.open)dialog.close();});
   syncNavigation();
   if(view==='salads'){try{window.ccSaladCuisineOptions=await loadSaladCuisineOptions();await loadSaladPage({offset:0})}catch(e){showUiError(e.message,'Could not load Soup/Salad')}return}
   if(view==='starters'){try{window.ccStarterCuisineOptions=await loadStarterCuisineOptions();await loadStarterPage({offset:0})}catch(e){showUiError(e.message,'Could not load Starters')}return}
