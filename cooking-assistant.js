@@ -13,6 +13,7 @@ style.textContent = `
 #ccCookingHelpdesk .cc-help-msg{max-width:92%;padding:11px 13px;border-radius:13px;font:14px/1.5 Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
 #ccCookingHelpdesk .cc-help-msg.user{align-self:flex-end;background:#efe4db}
 #ccCookingHelpdesk .cc-help-msg.assistant{align-self:flex-start;background:#f2eee7}
+#ccCookingHelpdesk .cc-help-msg.assistant p{margin:0 0 7px}#ccCookingHelpdesk .cc-help-msg.assistant p:last-child{margin-bottom:0}#ccCookingHelpdesk .cc-help-answer-bullet,#ccCookingHelpdesk .cc-help-answer-step{margin:4px 0;padding-left:2px}#ccCookingHelpdesk .cc-help-msg.assistant strong{font-weight:700}#ccCookingHelpdesk .cc-help-msg.assistant code{font:12px Consolas,monospace;background:#e8e2d9;padding:1px 4px;border-radius:4px}
 #ccCookingHelpdesk .cc-help-msg.system{align-self:stretch;background:transparent;color:var(--muted,#766f67);font-size:12px;padding:0}
 #ccCookingHelpdesk .cc-help-current{font:12px Arial,sans-serif;color:var(--muted,#766f67);padding:9px 16px;border-top:1px solid var(--line,#ddd5ca)}
 #ccCookingHelpdesk .cc-help-compose{padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:8px;border-top:1px solid var(--line,#ddd5ca)}
@@ -44,8 +45,26 @@ function syncRecipe(){
  const r=currentRecipe(),id=r?.id??null;
  if(id!==lastRecipeId){lastRecipeId=id;currentLabel.textContent=r?'Using current recipe: '+r.name+' — '+(r.cuisine||r.course||'CC recipe'):'No recipe selected — general cooking help is ready.';}
 }
+function escapeAssistantHtml(value){
+ return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function formatAssistantAnswer(value){
+ const safe=escapeAssistantHtml(value).replace(/\r/g,'');
+ return safe.split('\n').map(line=>{
+  const trimmed=line.trim();
+  if(!trimmed)return '';
+  if(/^\|?\s*:?-{3,}/.test(trimmed))return '';
+  if(trimmed.startsWith('|')&&trimmed.endsWith('|'))return '<p>'+trimmed.slice(1,-1).split('|').map(cell=>cell.trim()).join(' · ')+'</p>';
+  let html=trimmed.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  if(/^[-•]\s+/.test(html))return '<div class="cc-help-answer-bullet">• '+html.replace(/^[-•]\s+/,'')+'</div>';
+  if(/^\d+[.)]\s+/.test(html))return '<div class="cc-help-answer-step">'+html+'</div>';
+  return '<p>'+html+'</p>';
+ }).join('');
+}
 function addMessage(role,content){
- const el=document.createElement('div');el.className='cc-help-msg '+role;el.textContent=content;messages.append(el);messages.scrollTop=messages.scrollHeight;return el;
+ const el=document.createElement('div');el.className='cc-help-msg '+role;
+ if(role==='assistant')el.innerHTML=formatAssistantAnswer(content);else el.textContent=content;
+ messages.append(el);messages.scrollTop=messages.scrollHeight;return el;
 }
 function open(){syncRecipe();panel.classList.add('open');launcher.style.display='none';input.focus();}
 function close(){panel.classList.remove('open');launcher.style.display='block';}
