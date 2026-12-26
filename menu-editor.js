@@ -343,6 +343,62 @@ function blockMarkup(b,i){
  if(b.type==='divider')return '<div class="cc-menu-block cc-divider" data-index="'+i+'" contenteditable="false"><div class="cc-block-controls" contenteditable="false"><button type="button" data-move="-1" title="Move up">↑</button><button type="button" data-move="1" title="Move down">↓</button><button type="button" data-delete="1" title="Delete">×</button></div></div>';
  const cleanedHtml=cleanHtml(String(b.html||'')).replace(/↑\s*↓\s*×/g,''); const empty=!cleanedHtml.trim()||/^<br\s*\/?\s*>$/i.test(cleanedHtml.trim()); const blockHtml=empty?'<br>':cleanedHtml; return '<div class="cc-menu-block'+(empty?' cc-menu-empty':'')+'" data-index="'+i+'" contenteditable="true">'+blockHtml+'<div class="cc-block-controls" contenteditable="false"><button type="button" data-move="-1" title="Move up">↑</button><button type="button" data-move="1" title="Move down">↓</button><button type="button" data-delete="1" title="Delete">×</button></div></div>'
 }
+
+async function enrichMenuRecipeBlocks(menu,blocks){
+ if(!menu?.id||!Array.isArray(blocks)||!blocks.length)return blocks;
+ try{
+  const linked=await supabase.from('cc_menu_items').select('sort_order,custom_label,section,recipe_id').eq('menu_id',menu.id).order('sort_order');
+  if(linked.error){console.warn('Menu recipe detail lookup failed:',linked.error);return blocks}
+  const items=linked.data||[];
+  const ids=new Set(items.map(x=>Number(x.recipe_id)).filter(Boolean));
+  for(const block of blocks){
+   if(block.type==='divider')continue;
+   const probe=document.createElement('div');probe.innerHTML=cleanHtml(String(block.html||''));
+   const id=Number(probe.querySelector('a[data-recipe-id]')?.dataset.recipeId||((probe.querySelector('a[href*="#recipe-"]')?.getAttribute('href')||'').match(/#recipe-(\d+)/)||[])[1])||0;
+   if(id)ids.add(id);
+  }
+  const recipeIds=[...ids];
+  if(!recipeIds.length)return blocks;
+  const fetched=await supabase.from('cc_recipes').select('id,name,description,cuisine,country,region,diet,dietary_tags').in('id',recipeIds);
+  if(fetched.error){console.warn('Recipe detail lookup failed:',fetched.error);return blocks}
+  const recipes=new Map((fetched.data||[]).map(r=>[Number(r.id),r]));
+  const tagsOf=r=>{
+   const values=[r?.diet,r?.dietary_tags].flatMap(v=>Array.isArray(v)?v:(v?[v]:[]));
+   return [...new Set(values.map(v=>String(v||'').trim()).filter(Boolean))];
+  };
+  const plain=value=>{
+   const node=document.createElement('div');node.innerHTML=String(value||'').replace(/<\/?[a-z][^>]*>/gi,' ');
+   return (node.textContent||'').replace(/\s+/g,' ').trim();
+  };
+  const courseLabels=new Set(['starter','starters','appetizer','appetizers','appetiser','appetisers','main','mains','main course','main courses','entree','entrée','dessert','desserts','soup','soups','salad','salads','side','sides','bread','snack','snacks','breakfast','brunch']);
+  return blocks.map(block=>{
+   if(block.type==='divider')return block;
+   const probe=document.createElement('div');probe.innerHTML=cleanHtml(String(block.html||''));
+   const visible=(probe.textContent||'').replace(/\s+/g,' ').trim();
+   if(!visible||courseLabels.has(visible.toLowerCase()))return block;
+   let id=Number(probe.querySelector('a[data-recipe-id]')?.dataset.recipeId||((probe.querySelector('a[href*="#recipe-"]')?.getAttribute('href')||'').match(/#recipe-(\d+)/)||[])[1])||0;
+   let item=items.find(x=>Number(x.recipe_id)===id);
+   if(!item){
+    const lower=visible.toLowerCase();
+    item=items.find(x=>{
+     const recipe=recipes.get(Number(x.recipe_id));
+     const name=String(x.custom_label||recipe?.name||'').trim().toLowerCase();
+     return name&&(lower===name||lower.startsWith(name+' ')||lower.startsWith(name+' -')||lower.startsWith(name+' —'));
+    });
+    if(item)id=Number(item.recipe_id);
+   }
+   const recipe=recipes.get(id);
+   if(!recipe)return block;
+   const label=String(item?.custom_label||recipe.name||visible);
+   const cuisine=String(recipe.cuisine||recipe.country||recipe.region||'').trim();
+   const tags=tagsOf(recipe);
+   const meta=[...(cuisine?[cuisine]:[]),...tags].map(v=>'<span>'+esc(v)+'</span>').join('');
+   const description=plain(recipe.description);
+   return {type:'line',html:'<p class="cc-menu-recipe-line"><a href="#recipe-'+id+'" data-recipe-id="'+id+'">'+esc(label)+'</a>'+(meta?'<span class="cc-menu-recipe-meta">'+meta+'</span>':'')+(description?'<span class="cc-menu-recipe-description">'+esc(description)+'</span>':'')+'</p>'};
+  });
+ }catch(error){console.warn('Could not enrich menu recipe lines:',error);return blocks}
+}
+
 async function openEditor(menu,{blocks=null,sourceLabel='',newMenu=false}={}){
  styles();const d=ensureDialog();let source=blocks?{version:1,blocks}:docFromMenu(menu);
  if(!blocks&&menu.id&&!(source.blocks||[]).length){
@@ -352,8 +408,9 @@ async function openEditor(menu,{blocks=null,sourceLabel='',newMenu=false}={}){
    else if(legacy.error)console.warn('Menu editor legacy item lookup failed:',legacy.error);
   }catch(error){console.warn('Menu editor legacy item lookup could not be parsed; continuing with saved document:',error)}
  }
- const initial=normalizeBlocks(source.blocks||[]);if(!initial.length)initial.push({type:'line',html:'<br>'});
+ let initial=normalizeBlocks(source.blocks||[]);if(!initial.length)initial.push({type:'line',html:'<br>'});
  const recipes=await recipesForLinks();
+ initial=await enrichMenuRecipeBlocks(menu,initial);
  d.querySelector('#ccMenuEditorContent').innerHTML='<button class="close" type="button" id="ccMenuEditorClose">×</button><div class="cc-menu-dialog-title"><p class="eyebrow">'+(newMenu?'NEW MENU':'MENU EDITOR')+'</p><h2>'+(newMenu?'Create a menu':esc(menu.name||'Edit menu'))+'</h2></div><div class="cc-menu-meta"><label style="font-weight:700">Menu name<input id="ccMenuName" value="'+esc(menu.name||'')+'" required></label><label style="font-weight:700">Date<input id="ccMenuDate" type="date" autocomplete="off" value="'+esc(parseMenuDate(formatMenuDate(menu.menu_date||''))||'')+'"></label><label style="font-weight:700">Guests<input id="ccMenuGuests" type="number" min="1" value="'+esc(menu.guest_count??'')+'"></label></div><label class="cc-menu-occasion-label" style="font-weight:700">Occasion<input id="ccMenuOccasion" value="'+esc(menu.occasion||'')+'"></label><div class="cc-menu-toolbar"><div class="cc-menu-toolrow"><button type="button" data-cmd="bold"><b>B</b></button><button type="button" data-cmd="italic"><i>I</i></button><button type="button" data-cmd="underline"><u>U</u></button><select id="ccMenuFont" title="Font"><option value="Georgia">Georgia</option><option value="Arial">Arial</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option></select><select id="ccMenuSize" title="Font size"><option value="12px">Small</option><option value="14px">14</option><option value="16px" selected>Normal</option><option value="18px">Large</option><option value="22px">Extra large</option><option value="30px">Title</option></select><button type="button" data-block-style="normal">Normal</button><button type="button" data-block-style="heading">Heading</button><button type="button" data-block-style="subheading">Subheading</button><button type="button" class="cc-menu-align" data-align="left" title="Align left">L</button><button type="button" class="cc-menu-align" data-align="center" title="Align center">C</button><button type="button" class="cc-menu-align" data-align="right" title="Align right">R</button><button type="button" id="ccMenuBullet">• List</button><button type="button" id="ccMenuNumber">1. List</button><button type="button" id="ccMenuDivider">Divider</button><button type="button" id="ccMenuAddLine">＋ Line</button></div><div class="cc-menu-linkrow-wrap"><div class="cc-menu-linkrow"><select id="ccMenuCuisineFilter" title="Filter recipes by cuisine"><option value="">All cuisines</option>'+[...new Set(recipes.map(r=>String(r.cuisine||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'})).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+(recipes.some(r=>!String(r.cuisine||'').trim())?'<option value="__uncategorised">No cuisine recorded</option>':'')+'</select><select id="ccMenuRecipeLink"><option value="">Link selected text to a recipe…</option>'+recipes.map(r=>'<option value="'+r.id+'">'+esc(r.name)+'</option>').join('')+'</select><button type="button" id="ccMenuApplyRecipeLink">Link recipe</button><input id="ccMenuUrl" type="url" placeholder="https:// external link"><button type="button" id="ccMenuApplyUrl">Link URL</button><button type="button" class="secondary cc-menu-clear-selection" id="ccMenuClearSelection">Clear selection</button></div></div></div><p class="cc-menu-editor-hint">Click inside a bordered line to type. Use <strong>＋ Line</strong> to add another line after the current line. Select text, then use the formatting or link controls above; your selection is retained while you use the toolbar.</p><div id="ccMenuDocument" class="cc-menu-document" contenteditable="true" spellcheck="true">'+initial.map(blockMarkup).join('')+'</div><div class="cc-menu-actions-grid"><button class="secondary" type="button" id="ccMenuBuildWithAI" >＋ Build Menu</button><button class="secondary" type="button" id="ccMenuShowOriginal">Original</button><button class="secondary" type="button" id="ccMenuSaveAs">Save As</button><button class="secondary danger" type="button" id="ccMenuDelete" '+(newMenu?'disabled':'')+'>Delete</button><button class="primary" type="button" id="ccMenuSave">Save</button></div>';
  d.showModal();
  const content=d.querySelector('#ccMenuEditorContent');
