@@ -294,7 +294,11 @@ async function refineMenu(prompt){
  const dietOK=(r,d)=>{const cls=dietClass(r);if(d==='vegetarian')return cls==='veg';if(d==='non-vegetarian')return cls==='nonveg';if(d==='vegan')return /\\bvegan\\b/i.test(tagsOf(r));return true;};
  const pickRecipes=(course,count,cuisine,dietary)=>{const ids=usedIds();return recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&cuisineOK(r,cuisine)&&dietOK(r,dietary)).sort((a,b)=>scoreRecipe(b,prompt,cuisine||'')-scoreRecipe(a,prompt,cuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,count);};
  const messages=[];
- for(const op of operations){
+ const executionOperations=[...operations].sort((a,b)=>{
+  const priority=o=>(o.action==='remove_course'||(o.action==='remove'&&!o.target&&o.course))?0:1;
+  return priority(a)-priority(b);
+ });
+ for(const op of executionOperations){
   const action=op.action,course=op.course||'Main';
   if(action==='rename'){if(!op.name)throw new Error('Please specify the new menu name.');revised.name=op.name;continue;}
   if(action==='add'){
@@ -316,6 +320,12 @@ async function refineMenu(prompt){
    messages.push('Added '+qty+' '+(op.dietary?op.dietary+' ':'')+course.toLowerCase()+' recipe(s).'+(usedOtherCuisine?' Some selections use other cuisines because there were not enough unused '+requestedCuisine+' recipes.':''));
    continue;
   }
+  if(action==='remove_course'||(action==='remove'&&!op.target&&op.course)){
+   const section=getSection(course);
+   if(!section)throw new Error('There is no '+course.toLowerCase()+' course to remove.');
+   revised.sections=revised.sections.filter(s=>s!==section);
+   messages.push('Removed the '+course.toLowerCase()+' course.');continue;
+  }
   if(action==='remove'){
    if(!op.target)throw new Error('Which dish would you like removed?');
    const target=op.target.toLowerCase(),matches=[];
@@ -332,12 +342,13 @@ async function refineMenu(prompt){
     if(matches.length!==1)throw new Error(matches.length?'More than one dish matches “'+op.target+'”. Please specify its full name.':'I could not find “'+op.target+'” in the '+course.toLowerCase()+' section. Nothing has been changed.');
     const {d:oldDish,i}=matches[0];if(oldDish.recipe_id)ids.delete(Number(oldDish.recipe_id));
     const wantedCuisine=op.cuisine||oldDish.cuisine||null;
-    const explicitCuisine=Object.keys(cuisineAliases).some(c=>new RegExp('\\\\b'+c+'\\\\b','i').test(prompt));
+    // The old dish's cuisine is a preference, not a hard constraint. Only enforce cuisine when the user explicitly supplied it and the interpreter returned it in op.cuisine.
+    const enforceCuisine=Boolean(op.cuisine);
     const coursePool=recipes.filter(r=>courseKey(r.course||r.recipe_type)===courseKey(course)&&!ids.has(Number(r.id))&&dietOK(r,op.dietary));
-    let picks=coursePool.filter(r=>cuisineOK(r,wantedCuisine))
+    let picks=coursePool.filter(r=>!wantedCuisine||cuisineOK(r,wantedCuisine))
      .sort((a,b)=>scoreRecipe(b,prompt,wantedCuisine||'')-scoreRecipe(a,prompt,wantedCuisine||'')||String(a.name).localeCompare(String(b.name))).slice(0,1);
     let usedCuisineFallback=false;
-    if(!picks.length&&!explicitCuisine&&wantedCuisine){
+    if(!picks.length&&!enforceCuisine&&wantedCuisine){
      picks=coursePool.sort((a,b)=>scoreRecipe(b,prompt,'')-scoreRecipe(a,prompt,'')||String(a.name).localeCompare(String(b.name))).slice(0,1);
      usedCuisineFallback=picks.length>0;
     }
