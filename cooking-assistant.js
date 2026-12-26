@@ -42,7 +42,7 @@ document.body.append(launcher,panel);
 const messages=panel.querySelector('#ccHelpMessages'),input=panel.querySelector('#ccHelpInput'),form=panel.querySelector('#ccHelpForm'),send=panel.querySelector('#ccHelpSend'),currentLabel=panel.querySelector('#ccHelpCurrent');
 let history=[],busy=false,lastRecipeId=null;
 const chatStoreKey=()=>`cc_cooking_assistant_history_v1_${window.ccCurrentUserId||'guest'}`;
-let chats=[],activeChatId=null,chatScope=chatStoreKey();
+let chats=[],activeChatId=null;
 function persistChats(){try{localStorage.setItem(chatStoreKey(),JSON.stringify(chats.slice(0,40)));}catch(error){console.warn('Could not save Cooking Assistant history',error);}}
 function newChatRecord(){const c={id:crypto.randomUUID(),title:'New conversation',updatedAt:Date.now(),messages:[]};chats.unshift(c);activeChatId=c.id;history=[];persistChats();renderHistoryOptions();return c;}
 function renderHistoryOptions(){let select=panel.querySelector('#ccHelpHistorySelect');if(!select){select=document.createElement('select');select.id='ccHelpHistorySelect';select.className='cc-help-history-select';select.setAttribute('aria-label','Choose a previous chat');panel.querySelector('#ccHelpHistory').after(select);select.addEventListener('change',()=>{const c=chats.find(x=>x.id===select.value);if(c)renderSavedChat(c);});}select.innerHTML='<option value="">Recent chats</option>'+chats.map(c=>`<option value="${String(c.id).replace(/[^a-zA-Z0-9-]/g,'')}">${escapeAssistantHtml(c.title||'Conversation')}</option>`).join('');select.value=activeChatId||'';}
@@ -56,7 +56,6 @@ function currentRecipe(){
  return {id:r.id,name:r.name,cuisine:r.cuisine,course:r.course,description:r.description,ingredients:r.ingredients,method:r.method,personal_notes:r.personal_notes};
 }
 function syncRecipe(){
- const nextScope=chatStoreKey();if(nextScope!==chatScope){chatScope=nextScope;loadChatStore();}
  const r=currentRecipe(),id=r?.id??null;
  if(id!==lastRecipeId){lastRecipeId=id;currentLabel.textContent=r?'Using current recipe: '+r.name+' — '+(r.cuisine||r.course||'CC recipe'):'No recipe selected — general cooking help is ready.';}
 }
@@ -97,7 +96,7 @@ function addMessage(role,content){
   copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(content??''));copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy answer',1400);}catch{copy.textContent='Copy unavailable';}});
   el.append(copy);
   const recipe=currentRecipe();
-  if(recipe?.id){const save=document.createElement('button');save.type='button';save.className='cc-help-copy cc-help-save';save.textContent='Save to recipe';save.addEventListener('click',async()=>{save.disabled=true;try{const latest=window.ccCurrentRecipe;if(!latest?.id||Number(latest.id)!==Number(recipe.id))throw new Error('Open the recipe you want to save this answer to.');const stamp=new Date().toLocaleString();const addition='<p><strong>Cooking Assistant ('+stamp+')</strong></p>'+String(content??'').split(/\r?\n+/).map(line=>'<p>'+escapeAssistantHtml(line)+'</p>').join('');const notes=String(latest.personal_notes||'');const updated=notes?notes+'<hr>'+addition:addition;const{error}=await supabase.from('cc_recipes').update({personal_notes:updated}).eq('id',latest.id);if(error)throw error;latest.personal_notes=updated;window.ccCurrentRecipe=latest;\n// If the recipe editor is currently open, update its live My notes rich-text\n// field and its synchronised form value as well. Otherwise its later Save\n// would overwrite the answer that was just written to the database.\nconst notesEditor=document.querySelector('#detailDialog .rich-editor[data-rich-name="notes"]');\nif(notesEditor){notesEditor.innerHTML=updated;notesEditor.dispatchEvent(new Event('input',{bubbles:true}));const hidden=document.querySelector('#detailDialog textarea[name="notes"]');if(hidden)hidden.value=updated;}\nsave.textContent='Saved to recipe';}catch(error){save.textContent='Could not save';console.error(error);}finally{save.disabled=false;}});el.append(save);}
+  if(recipe?.id){const save=document.createElement('button');save.type='button';save.className='cc-help-copy cc-help-save';save.textContent='Save to recipe';save.addEventListener('click',async()=>{save.disabled=true;try{const latest=window.ccCurrentRecipe;if(!latest?.id||Number(latest.id)!==Number(recipe.id))throw new Error('Open the recipe you want to save this answer to.');const stamp=new Date().toLocaleString();const addition='<p><strong>Cooking Assistant ('+stamp+')</strong></p>'+String(content??'').split(/\r?\n+/).map(line=>'<p>'+escapeAssistantHtml(line)+'</p>').join('');const notes=String(latest.personal_notes||'');const updated=notes?notes+'<hr>'+addition:addition;const{error}=await supabase.from('cc_recipes').update({personal_notes:updated}).eq('id',latest.id);if(error)throw error;latest.personal_notes=updated;window.ccCurrentRecipe=latest;save.textContent='Saved to recipe';}catch(error){save.textContent='Could not save';console.error(error);}finally{save.disabled=false;}});el.append(save);}
  }else el.textContent=content;
  messages.append(el);messages.scrollTop=messages.scrollHeight;return el;
 }
@@ -119,7 +118,7 @@ panel.querySelector('#ccHelpHistory').addEventListener('click',()=>panel.querySe
 panel.querySelector('#ccHelpReset').addEventListener('click',()=>{newChatRecord();messages.innerHTML='<div class="cc-help-msg assistant">New conversation. What would you like help with?</div>';syncRecipe();});
 loadChatStore();
 const appPanel=document.querySelector('#appPanel');
-function updateVisibility(){\n // The assistant is a global tool, not part of the library view. Keep its\n // launcher available on every authenticated screen, including recipe and menu dialogs.\n launcher.style.display=panel.classList.contains('open')?'none':'block';\n}
+function updateVisibility(){const visible=appPanel&&!appPanel.hidden;launcher.style.display=visible&&!panel.classList.contains('open')?'block':'none';if(!visible)close();}
 // Native recipe dialogs occupy the browser top layer. Keep the assistant in
 // that same layer while a recipe is open so it remains visible and usable.
 const recipeDialog=document.querySelector('#detailDialog');
