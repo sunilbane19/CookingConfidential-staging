@@ -410,6 +410,39 @@ async function generate(isRevision){
   setBusy(false,'Menu ready to review.');
  }catch(error){state.history.pop();setBusy(false,error.message||'Could not build menu.')}
 }
+function mergeMenuBlocks(existingBlocks, additions){
+ const blocks=[...(Array.isArray(existingBlocks)?existingBlocks:[])];
+ const order={breakfast:5,brunch:6,starter:10,soup:20,salad:30,main:40,side:50,bread:60,snack:70,dessert:90};
+ const headingAt=index=>{
+  const html=String(blocks[index]?.html||'');
+  const node=document.createElement('div');node.innerHTML=html;
+  const heading=node.querySelector('h1,h2,h3,h4,h5,h6');
+  if(!heading)return null;
+  const key=normCourse(heading.textContent||'');
+  return key||null;
+ };
+ const rank=key=>order[key]??80;
+ for(const addition of [...additions].sort((a,b)=>rank(normCourse(a.course))-rank(normCourse(b.course)))){
+  const key=normCourse(addition.course);
+  let start=-1;
+  for(let i=0;i<blocks.length;i++)if(headingAt(i)===key){start=i;break;}
+  if(start>=0){
+   let end=blocks.length;
+   for(let i=start+1;i<blocks.length;i++){if(headingAt(i)){end=i;break;}}
+   // Insert before the next course heading, keeping all existing content in this course together.
+   blocks.splice(end,0,...addition.blocks);
+  }else{
+   let insertAt=blocks.length;
+   for(let i=0;i<blocks.length;i++){
+    const existing=headingAt(i);
+    if(existing&&rank(existing)>rank(key)){insertAt=i;break;}
+   }
+   blocks.splice(insertAt,0,{type:'line',html:'<h3>'+esc(courseLabel(key))+'</h3>'},...addition.blocks);
+  }
+ }
+ return {version:1,blocks};
+}
+
 async function saveMenu(){
  if(!state.menu)return;
  const name=state.baseMenu?.name||clean(dialog.querySelector('#ccAiMenuName').value)||clean(state.menu.name)||'New menu';
@@ -419,24 +452,31 @@ async function saveMenu(){
  if(!user)return window.ccShowError?.('Please sign in again.','Sign-in required');
  setBusy(true,state.baseMenu?'Appending recipes to your existing menu…':'Saving menu…');
  try{
-  const newBlocks=[],menuRows=[];let order=0;
+  const additions=[],menuRows=[];let order=0;
   const baseIds=new Set((state.baseMenu?.recipeIds||[]).map(Number));
   for(const section of state.menu.sections){
    const dishes=(section.dishes||[]).filter(d=>!baseIds.has(Number(d.recipe_id)));
    if(!dishes.length)continue;
-   newBlocks.push({type:'line',html:'<h3>'+esc(section.course)+'</h3>'});
+   const dishBlocks=[];
    for(const dish of dishes){
     const recipeId=Number(dish.recipe_id);
-    if(!recipeId||!recipes.some(r=>Number(r.id)===recipeId))throw new Error('A menu dish is not linked to a recipe in your CC collection: '+clean(dish.name));
-    newBlocks.push({type:'line',html:'<p><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a></p>'});
+    const recipe=recipes.find(r=>Number(r.id)===recipeId);
+    if(!recipeId||!recipe)throw new Error('A menu dish is not linked to a recipe in your CC collection: '+clean(dish.name));
+    const cuisine=clean(dish.cuisine||recipe.cuisine||recipe.country||recipe.region);
+    const tags=tagList(recipe);
+    const meta=[...(cuisine?[cuisine]:[]),...tags].map(v=>'<span>'+esc(v)+'</span>').join('');
+    const description=plainText(recipe.description||dish.description);
+    const html='<p class="cc-menu-recipe-line"><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a>'+(meta?'<span class="cc-menu-recipe-meta">'+meta+'</span>':'')+(description?'<span class="cc-menu-recipe-description">'+esc(description)+'</span>':'')+'</p>';
+    dishBlocks.push({type:'line',html});
     menuRows.push({recipe_id:recipeId,section:section.course,sort_order:order++,custom_label:null});
    }
+   additions.push({course:section.course,blocks:dishBlocks});
   }
   if(!menuRows.length)throw new Error('There are no new recipes to append. Please build at least one additional dish.');
   if(state.baseMenu?.id){
    const menuId=Number(state.baseMenu.id);
    const current=state.baseMenu.document||{version:1,blocks:[]};
-   const combined={version:1,blocks:[...(Array.isArray(current.blocks)?current.blocks:[]),...newBlocks]};
+   const combined=mergeMenuBlocks(current.blocks,additions);
    const latest=await supabase.from('cc_menu_items').select('sort_order').eq('menu_id',menuId).order('sort_order',{ascending:false}).limit(1);
    if(latest.error)throw new Error('Could not check existing menu order: '+latest.error.message);
    const nextOrder=Number(latest.data?.[0]?.sort_order??-1)+1;
@@ -450,7 +490,7 @@ async function saveMenu(){
    await window.ccReloadMenus?.();dialog.close();
    window.ccMenuEditor?.showMenu?.({id:menuId,name,menu_date:date,occasion:state.baseMenu.occasion||null,guest_count:guests,document:combined,content:JSON.stringify(combined)});
   }else{
-   const documentData={version:1,blocks:newBlocks};
+   const documentData=mergeMenuBlocks([],additions);
    const menuPayload={name,menu_date:date,guest_count:guests,occasion:clean(state.menu.occasion)||null,notes:clean(state.menu.notes)||null,content:JSON.stringify(documentData),document:documentData,visibility:'private',created_by:user.id,status:'published',menu_type:'recipe'};
    const created=await supabase.from('cc_menus').insert(menuPayload).select('id').single();
    if(created.error)throw new Error('Could not save menu: '+created.error.message);
