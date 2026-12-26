@@ -467,9 +467,9 @@ async function saveMenu(){
     if(!recipeId||!recipe)throw new Error('A menu dish is not linked to a recipe in your CC collection: '+clean(dish.name));
     const cuisine=clean(dish.cuisine||recipe.cuisine||recipe.country||recipe.region);
     const tags=tagList(recipe);
-    const meta=[...(cuisine?[cuisine]:[]),...tags].map(v=>'<span>'+esc(v)+'</span>').join('');
+    const meta=[...(cuisine?[cuisine]:[]),...tags].map(v=>'<span style="display:inline-block;background:#f2eee7;color:#655b50;border-radius:20px;padding:3px 8px;font:10px Arial,sans-serif;letter-spacing:.35px;text-transform:uppercase;margin:5px 5px 0 0">'+esc(v)+'</span>').join('');
     const description=plainText(recipe.description||dish.description);
-    const html='<p class="cc-menu-recipe-line"><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'">'+esc(dish.name)+'</a>'+(meta?'<span class="cc-menu-recipe-meta">'+meta+'</span>':'')+(description?'<span class="cc-menu-recipe-description">'+esc(description)+'</span>':'')+'</p>';
+    const html='<p style="display:block;margin:0;line-height:1.5"><a href="#recipe-'+recipeId+'" data-recipe-id="'+recipeId+'" style="color:#29231e;font:600 16px Georgia,serif;text-decoration:none">'+esc(dish.name)+'</a>'+(meta?'<span style="display:block;margin-top:5px">'+meta+'</span>':'')+(description?'<span style="display:block;margin:7px 0 0;color:#6d655d;font:13px/1.45 Arial,sans-serif">'+esc(description)+'</span>':'')+'</p>';
     dishBlocks.push({type:'line',html});
     menuRows.push({recipe_id:recipeId,section:section.course,sort_order:order++,custom_label:null});
    }
