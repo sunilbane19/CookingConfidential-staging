@@ -526,3 +526,19 @@ dialog .dialog-card{box-sizing:border-box;max-width:100%;min-width:0;overflow-x:
 /* Compact heart-only favourite controls in detail and menu views */
 .cc-favourite-toggle{width:48px!important;min-width:48px!important;height:48px!important;padding:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:25px!important;line-height:1!important;white-space:nowrap!important}
 .cc-favourite-toggle[aria-label^="Remove"]{color:var(--accent)!important}
+
+/* CC favourite heart states: red when selected, white when not selected */
+.cc-favourite-toggle[aria-label^="Remove"],
+.cc-card-actions .cc-favourite[data-active="1"],
+.cc-menu-card-actions .cc-favourite[data-active="1"]{
+ color:#b33f32!important;
+ background:#fff!important;
+ border-color:#d5c9bc!important;
+}
+.cc-favourite-toggle[aria-label^="Add"],
+.cc-card-actions .cc-favourite[data-active="0"],
+.cc-menu-card-actions .cc-favourite[data-active="0"]{
+ color:#fff!important;
+ background:var(--accent,#9b3f2f)!important;
+ border-color:var(--accent,#9b3f2f)!important;
+}
