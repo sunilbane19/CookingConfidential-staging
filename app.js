@@ -380,7 +380,7 @@ if(!window.__ccMenuCardActionsBound){
   if(!menu)return window.ccShowError?.('This menu is no longer in the current list. Please refresh the menu list.','Menu unavailable');
   const action=button.dataset.menuAction;
   try{
-   if(!window.ccMenuEditor)await import('./menu-editor.js?v=1.9.47');
+   if(!window.ccMenuEditor)await import('./menu-editor.js?v=1.9.48');
    const editor=window.ccMenuEditor;
    if(action==='open'||action==='edit')return await editor.openEditor(menu);
    if(action==='print')return await editor.printMenu(menu);
