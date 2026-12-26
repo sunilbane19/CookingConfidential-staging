@@ -5,9 +5,9 @@ let importItems=[],recipes=[],menus=[],view='all';
 let saladRecipes=[],saladOffset=0,saladTotalCount=0,saladCuisine='',saladType='all',saladLoading=false,saladRequestId=0;
 let starterRecipes=[],starterOffset=0,starterTotalCount=0,starterCuisine='',starterLoading=false,starterRequestId=0;
 let mainRecipes=[],mainOffset=0,mainTotalCount=0,mainCuisine='',mainLoading=false,mainRequestId=0;
-const categoryPageState={chutney:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Chutney/Dips',aria:'Chutney and Dips',filter:'recipe_type.ilike.%Chutney%,recipe_type.ilike.%Condiment%,recipe_type.ilike.%Dip%,course.ilike.%Chutney%,course.ilike.%Condiment%,course.ilike.%Dip%'},marinade:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Marinade/Rub',aria:'Marinade and Rub',filter:'recipe_type.ilike.%Marinade%,recipe_type.ilike.%Paste%,recipe_type.ilike.%Pickle%,recipe_type.ilike.%Rub%,recipe_type.ilike.%Spice Blend%,course.ilike.%Marinade%,course.ilike.%Paste%,course.ilike.%Pickle%,course.ilike.%Rub%,course.ilike.%Spice Blend%'},sauces:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Sauces',aria:'Sauces',filter:'recipe_type.ilike.%Sauce%,course.ilike.%Sauce%'}};
-try{const returnView=sessionStorage.getItem('ccRecipeReturnView');if(['all','recipes','salads','starters','mains','chutney','marinade','sauces','menus','favourites'].includes(returnView)){view=returnView;sessionStorage.removeItem('ccRecipeReturnView');}}catch{}
-const categoryViews=['salads','starters','mains','chutney','marinade','sauces'];
+const categoryPageState={chutney:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Chutney/Dips',aria:'Chutney and Dips',filter:'recipe_type.ilike.%Chutney%,recipe_type.ilike.%Condiment%,recipe_type.ilike.%Dip%,course.ilike.%Chutney%,course.ilike.%Condiment%,course.ilike.%Dip%'},marinade:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Marinade/Rub',aria:'Marinade and Rub',filter:'recipe_type.ilike.%Marinade%,recipe_type.ilike.%Paste%,recipe_type.ilike.%Pickle%,recipe_type.ilike.%Rub%,recipe_type.ilike.%Spice Blend%,course.ilike.%Marinade%,course.ilike.%Paste%,course.ilike.%Pickle%,course.ilike.%Rub%,course.ilike.%Spice Blend%'},sauces:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Sauces',aria:'Sauces',filter:'recipe_type.ilike.%Sauce%,course.ilike.%Sauce%'},desserts:{recipes:[],offset:0,total:0,cuisine:'',loading:false,requestId:0,title:'Desserts',aria:'Desserts',filter:'course.ilike.%Dessert%,recipe_type.ilike.%Dessert%'}};
+try{const returnView=sessionStorage.getItem('ccRecipeReturnView');if(['all','recipes','salads','starters','mains','chutney','marinade','sauces','desserts','menus','favourites'].includes(returnView)){view=returnView;sessionStorage.removeItem('ccRecipeReturnView');}}catch{}
+const categoryViews=['salads','starters','mains','chutney','marinade','sauces','desserts'];
 function syncNavigation(){
  document.querySelectorAll('.primary-tabs .tab').forEach(t=>t.classList.toggle('active',t.dataset.view===view||(t.dataset.view==='recipes'&&categoryViews.includes(view))));
  document.querySelectorAll('.recipe-tabs .tab').forEach(t=>t.classList.toggle('active',t.dataset.view===view));
@@ -293,12 +293,12 @@ async function loadData(){
   await loadCuisineOptions();
   let returnState=null;try{returnState=JSON.parse(sessionStorage.getItem('ccRecipeReturnState')||'null');sessionStorage.removeItem('ccRecipeReturnState')}catch{}
   if(!returnState||returnState.view!==view)returnState=null;
-  if(returnState){if(view==='salads'){saladCuisine=returnState.cuisine||'';saladType=returnState.type||'all'}else if(view==='starters')starterCuisine=returnState.cuisine||'';else if(view==='mains')mainCuisine=returnState.cuisine||'';else if(['chutney','marinade','sauces'].includes(view))categoryPageState[view].cuisine=returnState.cuisine||'';}
+  if(returnState){if(view==='salads'){saladCuisine=returnState.cuisine||'';saladType=returnState.type||'all'}else if(view==='starters')starterCuisine=returnState.cuisine||'';else if(view==='mains')mainCuisine=returnState.cuisine||'';else if(['chutney','marinade','sauces','desserts'].includes(view))categoryPageState[view].cuisine=returnState.cuisine||'';}
   const returnOffset=returnState&&Number.isFinite(Number(returnState.offset))&&Number(returnState.offset)>=0?Number(returnState.offset):0;
   if(view==='salads'){window.ccSaladCuisineOptions=await loadSaladCuisineOptions();await loadSaladPage({offset:returnOffset});await loadMenus();return}
   if(view==='starters'){window.ccStarterCuisineOptions=await loadStarterCuisineOptions();await loadStarterPage({offset:returnOffset});await loadMenus();return}
   if(view==='mains'){window.ccMainCuisineOptions=await loadMainCuisineOptions();await loadMainPage({offset:returnOffset});await loadMenus();return}
-  if(['chutney','marinade','sauces'].includes(view)){window['cc'+view[0].toUpperCase()+view.slice(1)+'CuisineOptions']=await loadCategoryCuisineOptions(view);await loadCategoryPage(view,{offset:returnOffset});await loadMenus();return}
+  if(['chutney','marinade','sauces','desserts'].includes(view)){window['cc'+view[0].toUpperCase()+view.slice(1)+'CuisineOptions']=await loadCategoryCuisineOptions(view);await loadCategoryPage(view,{offset:returnOffset});await loadMenus();return}
   if(view==='menus'||view==='favourites')content.innerHTML='<div class="empty">Loading your library…</div>';
   else {const savedOffset=Number(sessionStorage.getItem('ccRecipeReturnOffset'));sessionStorage.removeItem('ccRecipeReturnOffset');await loadRecipePage({offset:returnState?returnOffset:(Number.isFinite(savedOffset)&&savedOffset>=0?savedOffset:0),refreshCount:true});}
   await loadMenus();
@@ -307,7 +307,7 @@ async function loadData(){
   else if(view==='all')renderAll(search.value.trim().toLowerCase());
 }
 window.ccReloadRecipes=()=>loadRecipePage({offset:recipeOffset,refreshCount:true});window.ccRecipePageOffset=()=>recipeOffset;
-window.ccGetRecipeReturnState=()=>{const sub=document.querySelector('.recipe-tabs .tab.active'),primary=document.querySelector('.primary-tabs .tab.active');const v=sub?.dataset.view||primary?.dataset.view||view;let offset=0,cuisine='',type='all';if(v==='salads'){offset=saladOffset;cuisine=saladCuisine;type=saladType}else if(v==='starters'){offset=starterOffset;cuisine=starterCuisine}else if(v==='mains'){offset=mainOffset;cuisine=mainCuisine}else if(['chutney','marinade','sauces'].includes(v)){offset=categoryPageState[v].offset;cuisine=categoryPageState[v].cuisine}else if(v==='recipes'||v==='all'||v==='favourites')offset=recipeOffset;return{view:v,offset,cuisine,type,search:search?.value||''}};
+window.ccGetRecipeReturnState=()=>{const sub=document.querySelector('.recipe-tabs .tab.active'),primary=document.querySelector('.primary-tabs .tab.active');const v=sub?.dataset.view||primary?.dataset.view||view;let offset=0,cuisine='',type='all';if(v==='salads'){offset=saladOffset;cuisine=saladCuisine;type=saladType}else if(v==='starters'){offset=starterOffset;cuisine=starterCuisine}else if(v==='mains'){offset=mainOffset;cuisine=mainCuisine}else if(['chutney','marinade','sauces','desserts'].includes(v)){offset=categoryPageState[v].offset;cuisine=categoryPageState[v].cuisine}else if(v==='recipes'||v==='all'||v==='favourites')offset=recipeOffset;return{view:v,offset,cuisine,type,search:search?.value||''}};
 window.ccSetLibraryFilter=(field,value)=>{libraryFilter={field:String(field||''),value:String(value||'')};try{sessionStorage.setItem('ccLibraryFilterState',JSON.stringify(libraryFilter))}catch{}loadRecipePage({offset:0,refreshCount:true}).catch(e=>showUiError(e.message,'Could not filter recipes'));};
 window.addEventListener('cc:library-filter-change',e=>window.ccSetLibraryFilter(e.detail?.field,e.detail?.value));
 function classificationTags(r){const groups=['diet','free_from','lifestyle'];const values=groups.flatMap(key=>Array.isArray(r?.[key])?r[key]:[]);return values.length?values:(Array.isArray(r?.dietary_tags)?r.dietary_tags:[])}
@@ -614,7 +614,7 @@ function queueFiles(files){
  importQueue.querySelectorAll('.import-select').forEach(cb=>cb.onchange=()=>{const x=importItems.find(i=>i.localId===cb.dataset.localId);if(x)x.selected=cb.checked;renderImportQueue()});
 }window.ccRenderImportQueue=renderImportQueue;window.addEventListener('cc:import-queue-changed',()=>render());
 search.oninput=()=>{
-  if(view==='salads'||view==='starters'||['chutney','marinade','sauces'].includes(view)){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const task=view==='salads'?loadSaladPage({offset:0}):view==='starters'?loadStarterPage({offset:0}):loadCategoryPage(view,{offset:0});task.catch(e=>showUiError(e.message,'Could not search '+view))},350);return}
+  if(view==='salads'||view==='starters'||['chutney','marinade','sauces','desserts'].includes(view)){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const task=view==='salads'?loadSaladPage({offset:0}):view==='starters'?loadStarterPage({offset:0}):loadCategoryPage(view,{offset:0});task.catch(e=>showUiError(e.message,'Could not search '+view))},350);return}
   if(view==='menus'||view==='favourites'){
     if(view==='menus')renderMenus(search.value.trim().toLowerCase());
     else loadRecipePage({offset:0,refreshCount:true}).catch(e=>showUiError(e.message,'Could not search favourites'));
@@ -631,6 +631,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=async()=>{
   syncNavigation();
   if(view==='salads'){try{window.ccSaladCuisineOptions=await loadSaladCuisineOptions();await loadSaladPage({offset:0})}catch(e){showUiError(e.message,'Could not load Soup/Salad')}return}
   if(view==='starters'){try{window.ccStarterCuisineOptions=await loadStarterCuisineOptions();await loadStarterPage({offset:0})}catch(e){showUiError(e.message,'Could not load Starters')}return}
+  if(view==='desserts'){try{window.ccDessertsCuisineOptions=await loadCategoryCuisineOptions('desserts');await loadCategoryPage('desserts',{offset:0});await loadMenus()}catch(e){showUiError(e.message,'Could not load Desserts')}return}
   if(view==='mains'){try{window.ccMainCuisineOptions=await loadMainCuisineOptions();await loadMainPage({offset:0})}catch(e){showUiError(e.message,'Could not load Mains')}return}
   if(['chutney','marinade','sauces'].includes(view)){try{window['cc'+view[0].toUpperCase()+view.slice(1)+'CuisineOptions']=await loadCategoryCuisineOptions(view);await loadCategoryPage(view,{offset:0});await loadMenus()}catch(e){showUiError(e.message,'Could not load '+view)}return}
   if(view==='menus'){renderMenus(search.value.trim().toLowerCase());return}
