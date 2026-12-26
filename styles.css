@@ -544,7 +544,11 @@ dialog .dialog-card{box-sizing:border-box;max-width:100%;min-width:0;overflow-x:
 }
 
 /* Consistent square sizing for icon-only recipe and menu actions. */
-#detailContent .detail-actions > button,
+#detailContent .detail-actions > #cookBtn,
+#detailContent .detail-actions > #favBtn,
+#detailContent .detail-actions > #ccRecipeShop,
+#detailContent .detail-actions > #ccShareRecipe,
+#detailContent .detail-actions > #ccPrintRecipe,
 #ccMenuViewDialog .cc-menu-view-actions > #ccMenuShop,
 #ccMenuViewDialog .cc-menu-view-actions > [data-view-fav],
 #ccMenuViewDialog .cc-menu-view-actions > [data-view-share],
@@ -582,7 +586,11 @@ dialog .dialog-card{box-sizing:border-box;max-width:100%;min-width:0;overflow-x:
 #ccMenuViewDialog .cc-menu-view-actions > [data-view-fav]{font-size:27px!important}
 @media(max-width:760px){
   #detailContent .detail-actions{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:10px!important}
-  #detailContent .detail-actions > button,
+  #detailContent .detail-actions > #cookBtn,
+  #detailContent .detail-actions > #favBtn,
+  #detailContent .detail-actions > #ccRecipeShop,
+  #detailContent .detail-actions > #ccShareRecipe,
+  #detailContent .detail-actions > #ccPrintRecipe,
   #ccMenuViewDialog .cc-menu-view-actions > #ccMenuShop,
   #ccMenuViewDialog .cc-menu-view-actions > [data-view-fav],
   #ccMenuViewDialog .cc-menu-view-actions > [data-view-share],
@@ -591,4 +599,33 @@ dialog .dialog-card{box-sizing:border-box;max-width:100%;min-width:0;overflow-x:
     height:52px!important;min-height:52px!important;max-height:52px!important;
     flex:0 0 52px!important;padding:0!important;
   }
+}
+
+/* Keep editor actions separate from icon-only recipe toolbar sizing. */
+#detailContent .cc-editor-actions{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:10px!important;
+  margin-top:26px!important;
+}
+#detailContent .cc-editor-actions > #ccGenericEditorCancel,
+#detailContent .cc-editor-actions > button[type="submit"]{
+  box-sizing:border-box!important;
+  width:52px!important;min-width:52px!important;max-width:52px!important;
+  height:52px!important;min-height:52px!important;max-height:52px!important;
+  flex:0 0 52px!important;padding:0!important;
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  font:700 27px/1 Arial,sans-serif!important;border-radius:12px!important;
+}
+#detailContent .cc-editor-actions > #ccGenericEditorDelete{
+  width:auto!important;min-width:0!important;max-width:none!important;
+  height:48px!important;min-height:48px!important;max-height:none!important;
+  flex:0 1 auto!important;padding:0 18px!important;font:600 13px Arial,sans-serif!important;
+}
+@media(max-width:760px){
+ #detailContent .cc-editor-actions{flex-wrap:nowrap!important;gap:10px!important}
+ #detailContent .cc-editor-actions > #ccGenericEditorCancel,
+ #detailContent .cc-editor-actions > button[type="submit"]{flex:0 0 52px!important}
 }
